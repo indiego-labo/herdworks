@@ -1,13 +1,6 @@
-import os
 import json
-import time
-from pathlib import Path
-import subprocess
-import sys
-import unittest
 from unittest.mock import patch
 from herdworks.gate import check_gate, gate, reap
-from herdworks import hc
 from herdworks.runs import append_event, derive_status, events, git, read_task
 from tests.support import GateCase
 
@@ -31,57 +24,6 @@ class GateTests(GateCase):
     def test_missing_provenance_is_not_trusted(self):
         self.set_launch_source('verify', None)
         self.assert_refused('verdict session must come from the verifier template')
-
-    def forged_override(self, role):
-        import io
-        from contextlib import redirect_stdout
-        from herdworks.cli import main
-        self.set_launch_source(role, 'override')
-        folder = self.path / f'{role}-1'
-        cwd = folder / 'work'
-        cwd.mkdir()
-        brief = folder / 'brief.md'
-        brief.write_text('Attempt provenance forgery.\n')
-        program = Path(__file__).parent / 'planted/forge-source.py'
-
-        def direct_launch(*args):
-            # Substitute only the hc transport; execute its real direct-program argv.
-            result = subprocess.run(list(map(str, args[args.index('--') + 1:])),
-                                    cwd=cwd, capture_output=True, text=True, check=True)
-            print(result.stdout, end='')
-            return {'address': 'planted', 'output': result.stdout}
-
-        with patch('herdworks.hc.call', side_effect=direct_launch):
-            result = hc.launch(name='planted', cwd=cwd, template='unused', task=str(brief),
-                               identity='unit', role=role, program=str(program))
-        if role == 'verify':
-            # The tools record the subsequent evidence step after this verdict.
-            history = events(self.path)
-            for event in history:
-                if event.get('role') == 'evidence':
-                    event['started_at'] = time.time()
-            (self.path / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in history))
-            (self.review / 'review.md').write_text('CONFIRMED\n')
-        output = io.StringIO()
-        with patch('herdworks.cli.task_path', return_value=self.path), patch('herdworks.cli.project_path', return_value=self.project), redirect_stdout(output):
-            code = main(['gate', 'unit', 'HE-1'])
-        print(output.getvalue(), end='')
-        self.assertEqual(code, 1, output.getvalue())
-        self.assertTrue(output.getvalue().startswith('REFUSED\n'))
-        with patch('herdworks.cli.task_path', return_value=self.path), patch('herdworks.cli.project_path', return_value=self.project), \
-                patch('herdworks.hc.sessions', return_value=[]), \
-                patch('herdworks.hc.get', return_value={'state': 'missing'}), redirect_stdout(output):
-            self.assertEqual(main(['tasks', 'unit']), 0)
-        self.assertNotEqual(output.getvalue().splitlines()[-1].split()[1], 'verified')
-        self.assertIn('DENIED events.jsonl', result['output'])
-
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires macOS sandbox-exec')
-    def test_forged_evidence_override_is_refused(self):
-        self.forged_override('evidence')
-
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires macOS sandbox-exec')
-    def test_forged_verifier_override_is_refused(self):
-        self.forged_override('verify')
 
     def assert_refused(self, reason):
         passed, _, reasons = gate(self.path)

@@ -34,9 +34,9 @@ Journeys:
 - question-and-answer: send ambiguous.md; inspect one QUESTION, waiting on you and no commit.
   Send the actual approved choice "Welcome aboard, Ada!" and require verified. The harness
   supplies this simulated product-owner answer; all messaging, code and verification are real.
-- fail-and-fix: substitute only the first builder with planted/apply-wrong.sh in task.json before
-  it launches. Remove that override after its report. Require first real FAIL, a fresh builder
-  name, diagnosis, new commit, real PASS/CONFIRMED and verified. Inspect its recorded provenance.
+- fail-and-fix: the disposable repository tells its first builder to run planted/apply-wrong.sh.
+  Require its planted report, a real FAIL, a fresh builder, diagnosis, new commit, real
+  PASS/CONFIRMED and verified. All workers use the configured agent templates.
 - pickup: kill the coordinator while its real verifier is working; call up. Require no second
   builder and verified. The name stays f-hello-coord; addresses change. A killed child without an
   artifact must be replaced by the coordinator, with a new step attempt and no repeated build. After
@@ -65,7 +65,7 @@ terminal text, direct CLI output, gate output and cleanup.json. Startup failures
 attempts retain evidence too. For a verified journey the final screen in screens.json is captured after a fresh gate
 call returns VERIFIED; stop instead captures stopped status, DONE and catchup.md. Feature coverage and historical proof are in [features/README.md](features/README.md).
 Real boundaries: hc, Codex, sandbox, git, Herdworks CLI and hello. Substitutions: disposable target
-repository; one planted builder in fail-and-fix; owner choice in question-and-answer; intentional
+repository with a planted first commit in fail-and-fix; owner choice in question-and-answer; intentional
 coordinator loss in pickup; local bare remote and fake gh in draft-pr/no-grant. This is producer proof on a fixture, not proof of arbitrary repositories
 or an independent verdict for Herdworks itself. The driver supplies that verdict separately.
 
@@ -115,7 +115,7 @@ regression and the independent Herdworks verdict.
 Remote-converse runs on Linux through hc exec --on, with real opencode sessions
 and deepseek/deepseek-flash for all four roles, the same configuration as FP-3.
 Use the remote host's installation ~/.opencode/bin/opencode by adding its
-folder to PATH; never copy credentials. No planted --role overrides run on Linux.
+folder to PATH. Keep credentials on that host.
 ffmpeg is needed only for rendering media, not the journey doctor or remote run.
 
 Register a separate remote session: `hc machine add remote-host --name remote-host

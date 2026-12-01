@@ -192,7 +192,6 @@ def main(argv=None):
     source = command.add_mutually_exclusive_group(required=True)
     source.add_argument("--brief", type=Path)
     source.add_argument("--message", type=int)
-    command.add_argument("--role", nargs=2, action="append", default=[])
     command.add_argument("--stuck-after", type=float)
     command.add_argument("--base", help="branch to start from instead of the Project base")
     command.add_argument("--kind", choices=["build", "spike"], default="build",
@@ -339,8 +338,8 @@ def main(argv=None):
                                    reproduction=args.reproduction, confidence=args.confidence)
             print(args.task_id + impact.label(result))
         elif args.command == "task":
-            path, repeat = new_task(project_path(args.project), args.brief, args.message,
-                                    dict(args.role), args.stuck_after, args.base, args.kind)
+            path, repeat = new_task(project_path(args.project), brief=args.brief, message=args.message,
+                                    stuck_after=args.stuck_after, base=args.base, kind=args.kind)
             reason = hold_reason(path, allocating=True)
             print(f"{path.name}" + (" repeat" if repeat else "") + (f" queued: {reason}" if reason else ""))
         else:

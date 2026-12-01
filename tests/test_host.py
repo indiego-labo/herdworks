@@ -1,17 +1,19 @@
+import io
 import json
 import os
+from contextlib import redirect_stderr
 from pathlib import Path
 import runpy
 import sys
 from unittest.mock import patch
 
-from herdworks import hc
 from herdworks.cli import main, task_lines
 from herdworks.home import sandbox_setting
 from herdworks.limits import config, role_settings
 from herdworks.pickup import close, stop, tidy
 from herdworks.projects import new_task
 from herdworks.runs import ROOT, append_event, git
+from herdworks.spawn import spawn
 from tests.support import RunCase
 
 
@@ -60,15 +62,22 @@ class HostTests(RunCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'sandbox'):
                 sandbox_setting(dict(sandbox=invalid))
 
-    def test_role_refused_on_linux_before_task_or_launch(self):
-        with patch('herdworks.projects.sys.platform', 'linux'), patch('herdworks.hc.call') as call:
-            with self.assertRaisesRegex(ValueError, '--role.*Linux'):
-                new_task(self.project, self.brief, roles={'build': '/bin/true'})
-            with self.assertRaisesRegex(RuntimeError, '--role'):
-                hc.launch(name='bad', cwd=self.repo, template='none', task='none',
-                          identity='bad', role='build', program='/bin/true')
-            call.assert_not_called()
+    def test_task_new_rejects_removed_role_option(self):
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit) as error:
+            main(['task', 'new', 'unit', '--brief', str(self.brief), '--role', 'build', '/bin/true'])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn('unrecognized arguments: --role', output.getvalue())
         self.assertFalse((self.project / 'tasks/HE-2').exists())
+
+    def test_legacy_task_with_custom_worker_cannot_launch(self):
+        metadata = self.path / 'task.json'
+        data = json.loads(metadata.read_text())
+        data['roles'] = {'build': '/bin/true'}
+        metadata.write_text(json.dumps(data))
+        with patch('herdworks.hc.launch') as launch:
+            with self.assertRaisesRegex(ValueError, 'removed custom worker program'):
+                spawn(self.path)
+            launch.assert_not_called()
 
     def worktree(self, name, branch=None):
         wt = self.path / name / 'wt'

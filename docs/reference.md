@@ -156,11 +156,8 @@ review began before the verdict it inspects, `spawn ... evidence` starts a fresh
 the old one and counts the new session against the task budget. One command replaces a review
 that the gate refuses.
 
-For fixture proof, `task new --role build /absolute/program` substitutes a worker program.
-Roles are build, verify and evidence. Programs receive the brief path as their sole argument
-and run in a macOS operating-system sandbox with private temporary storage and no network
-or core access. Builders can write their shared Git directory. Other Project records and
-Herdworks source remain protected. A verifier or evidence override can never satisfy the gate.
+Workers launch through the configured agent templates. Older tasks with custom worker
+programs remain readable. To run one again, create a new task with standard workers.
 `install` refuses templates it did not write, including edited templates.
 
 Use the project [verify-herdworks skill](../.agents/skills/verify-herdworks/SKILL.md) for live proof.
