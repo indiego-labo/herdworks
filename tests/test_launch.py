@@ -193,6 +193,30 @@ class LaunchTests(RunCase):
                 for secret in ("SOME_API_KEY", "HW_SECRET", "UNRELATED_SETTING"):
                     self.assertNotIn(secret, names)
 
+    def test_launch_isolates_codex_history_using_machine_config(self):
+        env = self.fake("codex")
+        env.update(HW_HOME=str(self.root / "other-hw"),
+                   CODEX_HOME=str(self.root / "desktop-codex"),
+                   CODEX_SQLITE_HOME=str(self.root / "desktop-sqlite"))
+        stub = Path(env["PATH"].split(os.pathsep)[0]) / "codex"
+        stub.write_text(f"#!{sys.executable}\nimport json,os,sys\n"
+                        "print(json.dumps([os.environ['CODEX_HOME'], sys.argv[1:]]))\n")
+
+        modes = (("coordinator", self.project / "coordinator", "codex-home"),
+                 ("worker", self.path / "build-1/wt", "custom-codex"),
+                 ("verify", self.path / "evidence-1/work", "custom-codex"))
+        for mode, cwd, relative in modes:
+            with self.subTest(mode=mode):
+                cwd.mkdir(parents=True, exist_ok=True)
+                if mode == "worker":
+                    (self.home / "config.json").write_text('{"codex_home": "custom-codex"}')
+                result = subprocess.run([str(ROOT / "bin/hw-codex"), mode], cwd=cwd,
+                                        env=env, capture_output=True, text=True, check=True)
+                worker_home, args = json.loads(result.stdout)
+                self.assertEqual(worker_home, str(self.home / relative))
+                self.assertTrue(Path(worker_home).is_dir())
+                self.assertIn(f"sqlite_home={json.dumps(worker_home)}", args)
+
     def test_worker_uses_proven_approval_and_trust_contract(self):
         env = self.fake("codex")
         result = subprocess.run([str(ROOT / "bin/hw-codex"), "worker"], cwd=self.repo,
