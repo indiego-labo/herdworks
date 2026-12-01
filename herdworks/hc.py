@@ -4,7 +4,6 @@ import subprocess
 import shlex
 import sys
 from pathlib import Path
-from .runs import git
 
 
 class HCError(RuntimeError):
@@ -24,36 +23,10 @@ def template_dir():
     return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "herdr-core/templates"
 
 
-def launch(*, name, cwd, template, task, identity, role, parent=None, program=None):
+def launch(*, name, cwd, template, task, identity, role, parent=None):
     args = ["run", "--bg", "--json", "--name", name, "--cwd", cwd,
             "--label", f"hw={identity}", "--label", f"role={role}"]
     args += ["--parent", parent] if parent else ["--no-parent"]
-    if program:
-        if sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK):
-            raise RuntimeError("--role overrides require macOS sandbox-exec; refusing an unprotected launch")
-        # Overrides are untrusted programs: only their session is writable.
-        # Builders also need the target's shared git directory to commit.
-        folder = Path(cwd).resolve().parent
-        writable = [folder]
-        if role == "build":
-            common = git(cwd, "rev-parse", "--git-common-dir")
-            writable.append((Path(cwd) / common).resolve(strict=True))
-        profile = ('(version 1)(allow default)(deny file-write*)(deny network*)'
-                   # Git opens this nonpersistent sink read/write.
-                   '(allow file-write-data (literal "/dev/null"))'
-                   '(allow file-write* ' + ' '.join(
-                       f'(subpath {json.dumps(str(p), ensure_ascii=False)})'
-                       for p in writable) + ')')
-        checked = subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, "/usr/bin/true"],
-                                 capture_output=True, text=True)
-        if checked.returncode:
-            raise RuntimeError("--role override sandbox could not be applied; refusing an unprotected launch: "
-                               + (checked.stderr.strip() or checked.stdout.strip()))
-        temporary = folder / ".tmp"
-        temporary.mkdir(exist_ok=True)
-        return call(*args, "--", "/usr/bin/sandbox-exec", "-p", profile,
-                    "/usr/bin/env", f"TMPDIR={temporary}", f"TMPPREFIX={temporary / 'zsh'}",
-                    program, task)
     return call(*args, template, task)
 
 

@@ -138,7 +138,7 @@ def check_gate(path, manual_verification=False, checks=None):
     verifier = next((e for e in reversed(history) if verdict and e.get("role") == "verify"
                      and e.get("folder") == verdict.parent.name), None)
     if verifier and verifier.get("launch_source") != "template":
-        reasons.append("verdict session must come from the verifier template, not a --role override or unknown launch source")
+        reasons.append("verdict session must come from the verifier template with recorded provenance")
     verdict_ok = first_line(verdict) == 'PASS' and not blocked_lines(verdict) if verdict else False
     if manual_verification and verdict and environment_only(verdict):
         verdict_ok = True
@@ -158,7 +158,7 @@ def check_gate(path, manual_verification=False, checks=None):
     reviewer = next((e for e in reversed(history) if review and e.get("role") == "evidence"
                      and e.get("folder") == review.parent.name), None)
     if reviewer and reviewer.get("launch_source") != "template":
-        reasons.append("review session must come from the evidence-reviewer template, not a --role override or unknown launch source")
+        reasons.append("review session must come from the evidence-reviewer template with recorded provenance")
     review_ok = first_line(review) == 'CONFIRMED' and not blocked_lines(review) if review else False
     if manual_verification and review and environment_only(review):
         review_ok = True

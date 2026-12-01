@@ -15,6 +15,7 @@ from .runs import ROOT, append_event, built_commit, events, first_line, git, loc
 
 
 def record_launch(path, result, *, name, role, folder, stuck_after, program=None, **metadata):
+    # Older setup journals can still describe an already launched custom program.
     append_event(path, {"event": "session", "name": name, "role": role,
                        "address": result["address"], "parent": result.get("parent"),
                        "folder": folder, "started_at": time.time(),
@@ -244,6 +245,8 @@ def spawn(path, role="build", root=ROOT, replaces=None):
             raise ValueError("task is closed")
         if is_stopped(path):
             raise ValueError("task is stopped")
+        if data.get("roles"):
+            raise ValueError("task uses a removed custom worker program; create a new task with standard workers")
         if escalation(path):
             raise ValueError("task is escalated: the gate refused it repeatedly for the same reason; "
                              "ask the user and start nothing until they answer")
@@ -374,10 +377,9 @@ def spawn(path, role="build", root=ROOT, replaces=None):
         if cwd.exists() or cwd.is_symlink() or (folder / "brief.md").exists():
             raise ValueError(f"worker working folder already exists: {folder}")
         marker = path / f".setup-{folder.name}.json"
-        program = data.get("roles", {}).get(worker_role)
         metadata = dict(name=name, role=worker_role, folder=folder.name,
                         stuck_after=data.get("stuck_after_minutes", DEFAULT_STUCK[worker_role]),
-                        program=program, commit=commit, **settings,
+                        commit=commit, **settings,
                         round=round_number, step=step, replaces=replaces,
                         verifier=verifier["name"] if worker_role == "evidence" else None)
         setup = dict(name=name, role=worker_role, folder=folder.name, cwd_name=cwd_name,
@@ -419,8 +421,8 @@ def spawn(path, role="build", root=ROOT, replaces=None):
             if settings["agent"] == "opencode":
                 template += "-opencode"
             result = hc.launch(name=name, cwd=cwd, template=template,
-                               task=str(folder / "brief.md") if program else f"Read {folder / 'brief.md'} in full and do what it says.",
-                               identity=task_key(path), role=worker_role, parent=parent_session["address"], program=program)
+                               task=f"Read {folder / 'brief.md'} in full and do what it says.",
+                               identity=task_key(path), role=worker_role, parent=parent_session["address"])
         except (FileNotFoundError, PermissionError):
             rollback_setup(path, marker, setup)
             raise

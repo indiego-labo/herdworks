@@ -59,9 +59,17 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2) + '\n')
 
 
-def fixture(destination):
+def fixture(destination, *, plant_first_build=False):
     shutil.copytree(ROOT / 'fixtures/hello', destination,
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    if plant_first_build:
+        (destination / 'AGENTS.md').write_text(
+            '# Failure and repair fixture\n\n'
+            'If you are the first builder, working in a build-1/wt checkout, run '
+            '`sh planted/apply-wrong.sh` and finish. The script makes the intentionally '
+            'wrong first commit and writes the READY report. The verifier checks the '
+            'original request. Any later builder diagnoses the failure and fixes it.\n'
+        )
     git(destination, 'init', '-b', 'main')
     git(destination, 'config', 'user.name', 'Herdworks fixture')
     git(destination, 'config', 'user.email', 'hw@example.invalid')
@@ -156,7 +164,7 @@ def run_journey(kind, evidence, timeout, project_name='hello', remote=False):
     baseline = snapshot()
     save(evidence / 'baseline.json', sorted(baseline))
     repo = evidence / 'repo'
-    fixture(repo)
+    fixture(repo, plant_first_build=(kind == 'fail-and-fix'))
     project = project_path(project_name)
     frames = []
     start = time.monotonic()
@@ -215,15 +223,6 @@ def run_journey(kind, evidence, timeout, project_name='hello', remote=False):
                 stream.write(json.dumps(dict(elapsed=time.monotonic() - start, coordinator=current)) + '\n')
             if state_word(current) == 'blocked':
                 raise RuntimeError('coordinator is blocked; inspect last screen')
-            if path and kind == 'fail-and-fix' and not builds:
-                data = read_task(path)
-                data['roles'] = dict(build=str(ROOT / 'fixtures/hello/planted/apply-wrong.sh'))
-                save(path / 'task.json', data)
-            if path and kind == 'fail-and-fix' and (path / 'build-1/report.md').exists():
-                data = read_task(path)
-                if data.get('roles', {}).get('build'):
-                    data['roles'].pop('build')
-                    save(path / 'task.json', data)
             if kind == 'converse' and builds and not status_sent and not (path / 'build-1/report.md').exists():
                 output = hw('say', project.name, 'What is the status of that task?')
                 status_number = int(output.split()[1])
@@ -380,6 +379,7 @@ def run_journey(kind, evidence, timeout, project_name='hello', remote=False):
                     git(repo, 'worktree', 'remove', '--force', wt)
                 if kind == 'fail-and-fix':
                     assert len(builds) == 2 and builds[0]['name'] != builds[1]['name']
+                    assert 'BUILDER-SAYS-IT-WORKS' in (path / builds[0]['folder'] / 'report.md').read_text()
                     assert (path / verifiers[0]['folder'] / 'verdict.md').read_text().startswith('FAIL\n')
                     assert 'diagnos' in (path / builds[1]['folder'] / 'report.md').read_text().lower()
                 if kind == 'pickup':
@@ -696,7 +696,7 @@ def run_tidy(evidence, timeout, project_name):
     baseline = snapshot()
     save(evidence / 'baseline.json', sorted(baseline))
     repo = evidence / 'repo'
-    fixture(repo)
+    fixture(repo, plant_first_build=True)
     project = project_path(project_name)
     frames = []
     start = time.monotonic()
@@ -745,15 +745,6 @@ def run_tidy(evidence, timeout, project_name):
                 stream.write(json.dumps(dict(elapsed=time.monotonic() - start, coordinator=current)) + '\n')
             if state_word(current) == 'blocked':
                 raise RuntimeError('coordinator is blocked; inspect last screen')
-            if path and not builds:
-                data = read_task(path)
-                data['roles'] = dict(build=str(ROOT / 'fixtures/hello/planted/apply-wrong.sh'))
-                save(path / 'task.json', data)
-            if path and (path / 'build-1/report.md').exists():
-                data = read_task(path)
-                if data.get('roles', {}).get('build'):
-                    data['roles'].pop('build')
-                    save(path / 'task.json', data)
             done = next((t for _, t in outbox if t.startswith('DONE\n') and 'HE-1' in t), None)
             if done and path:
                 commit = built_commit(path)
@@ -764,6 +755,7 @@ def run_tidy(evidence, timeout, project_name):
                 assert git(remote, 'rev-parse', 'refs/heads/hw/HE-1') == commit
                 assert len(builds) == 2, f'expected one fix round (two builders), got {len(builds)}'
                 assert builds[0]['name'] != builds[1]['name'], 'fix round reused the first builder'
+                assert 'BUILDER-SAYS-IT-WORKS' in (path / builds[0]['folder'] / 'report.md').read_text()
                 bws = sorted(p.name for p in path.glob('build-*/wt'))
                 assert len(bws) == 1, f'expected one builder worktree after the fix round, got {bws}'
                 save(evidence / 'worktrees-before-tidy.json', dict(
