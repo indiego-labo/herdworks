@@ -16,8 +16,20 @@ or Codex. Choose per role in `~/.herdworks/config.json`; `hw config` prints what
 
     {"agents": {"builder": {"agent": "codex"}, ...}}
 
-- Sign in once with `codex login`. Add `"model": "NAME"` to choose a model; check
-  `~/.codex/config.toml` for the one you use today.
+- Herdworks uses its own Codex home for sessions, settings, and sign-in. The default is
+  `~/.herdworks/codex-home`, or `codex-home` under `HW_HOME` if you set it.
+  Set `"codex_home": "/path/to/codex-home"` in the machine's `config.json` to choose another
+  location. Relative paths start at `HW_HOME`. Run `hw config` to see the resolved path.
+- Create that directory and sign in to it once:
+
+  ```sh
+  hw_codex_home=$(hw config | python3 -c 'import json, sys; print(json.load(sys.stdin)["codex_home"])')
+  mkdir -p -m 700 "$hw_codex_home"
+  CODEX_HOME="$hw_codex_home" codex login
+  ```
+
+- Use that home's `config.toml` for Codex settings. Set `"model": "NAME"` in the Herdworks
+  agent entry to pick a model for that role.
 - On macOS, Codex workers run in the operating-system sandbox with write access to their own
   worktree only. On Linux, set `"sandbox": "off"` in the same file.
 

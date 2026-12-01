@@ -18,8 +18,8 @@ you expect to see.
 A skill is a folder with a `SKILL.md` that an agent can load. Herdworks does not install,
 fetch or edit skills: install them into `~/.agents/skills` yourself, and workers find them
 there. The agent folders searched are `~/.agents/skills` (opencode and Codex), `~/.claude/skills`
-(opencode), `~/.config/opencode/skills` (opencode), `~/.codex/skills` (Codex) and, for a
-Project, its repository's `.agents/skills` (both). `hw skills` lists every skill a worker can
+(opencode), `~/.config/opencode/skills` (opencode), the configured Codex home's `skills/`
+directory (Codex) and, for a Project, its repository's `.agents/skills` (both). `hw skills` lists every skill a worker can
 see, its folder and the agents that search it, and reports machine house-rule lines that name a
 skill which is not installed: that works without `--project`. `hw skills --project PROJECT`
 also searches the repository's `.agents/skills` and the Project's own rules.

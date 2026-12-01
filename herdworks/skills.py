@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from . import rules
+from .limits import config
 from .projects import read_project
 
 OPENCODE = "opencode"
@@ -18,7 +19,6 @@ HOME_FOLDERS = (
     ("~/.agents/skills", ".agents/skills", (OPENCODE, CODEX)),
     ("~/.claude/skills", ".claude/skills", (OPENCODE,)),
     ("~/.config/opencode/skills", ".config/opencode/skills", (OPENCODE,)),
-    ("~/.codex/skills", ".codex/skills", (CODEX,)),
 )
 
 SPAN = re.compile(r"`([^`]+)`")
@@ -53,6 +53,9 @@ def folders(project=None):
     """Every folder a worker's agents search, with the agents that search it."""
     places = [(label, Path.home() / relative, agents)
               for label, relative, agents in HOME_FOLDERS]
+    machine = config(project.parents[1] if project is not None else None)
+    codex_skills = Path(machine['codex_home']) / 'skills'
+    places.append((show(codex_skills), codex_skills, (CODEX,)))
     if project is not None:
         repo = Path(read_project(project)["repo"])
         places.append((show(repo) + "/.agents/skills", repo / ".agents/skills",

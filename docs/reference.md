@@ -168,14 +168,19 @@ It requires a scratch core and Herdworks home. Run unit checks with
 `hc exec -- python3 -m unittest discover -s tests` from a sandboxed caller.
 
 `hw skills [--project PROJECT]` lists the skills a worker can load: `~/.agents/skills` (opencode
-and Codex), `~/.claude/skills` and `~/.config/opencode/skills` (opencode), `~/.codex/skills`
-(Codex) and, with a Project, its repository's `.agents/skills` (both). It names each skill's
-folder, the agents that search it, and any machine or Project house-rule line that names a skill
+and Codex), `~/.claude/skills` and `~/.config/opencode/skills` (opencode), the configured Codex
+home's `skills/` directory (Codex) and, with a Project, its repository's `.agents/skills`
+(both). It names each skill's folder, the agents that search it, and any house-rule line
+that names a skill
 which is not installed. Herdworks never installs or fetches skills; `hw help rules` explains how
 to give one to a task, a Project, the machine or a role.
 
-Project memory and machine limits are stored outside the repository in Herdworks home.
-`hw config` prints effective limits; edit `config.json` as the owner to change them.
+Project memory and machine settings are stored outside the repository in Herdworks home.
+`hw config` prints the effective settings. Edit `config.json` as the owner to change them.
+`codex_home` selects the Codex settings, session history, and SQLite directory for all
+Herdworks Codex roles. It defaults to `codex-home` under `HW_HOME`. It accepts absolute
+paths, paths starting with `~`, and paths relative to `HW_HOME`. See `hw help models` for
+sign-in setup.
 The defaults are two active tasks, four live workers, six worker worktrees, 5 GiB free disk,
 and twelve sessions over a task's lifetime. A Project may lower `max_tasks_at_once` in its
 `project.json`. A held task remains queued and `tasks PROJECT` names the limiting setting.

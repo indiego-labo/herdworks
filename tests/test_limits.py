@@ -14,6 +14,16 @@ class LimitsTests(RunCase):
     def active(self, path):
         append_event(path, dict(event='session', role='build', name='worker', address='t2'))
 
+    def test_codex_home_defaults_relative_to_herdworks_home(self):
+        self.assertEqual(config()['codex_home'], str(self.home / 'codex-home'))
+        self.configure(codex_home='private/codex')
+        self.assertEqual(config()['codex_home'], str(self.home / 'private/codex'))
+        self.configure(codex_home=str(self.root / 'shared-worker-history'))
+        self.assertEqual(config()['codex_home'], str(self.root / 'shared-worker-history'))
+        self.configure(codex_home=None)
+        with self.assertRaisesRegex(ValueError, 'codex_home'):
+            config()
+
     def test_task_limit_releases_and_project_limit_is_clamped(self):
         self.configure(max_tasks_at_once=1)
         self.active(self.path)
