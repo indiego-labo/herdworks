@@ -1,7 +1,7 @@
 # Herdworks (hw)
 
 Give a coding task to a Project the way you would message a teammate. A coordinator plans it,
-one agent builds it, a different agent checks it works, and you get a draft pull request.
+one agent builds it, a different agent checks it works, and you get a ready-for-review pull request. Reviewed screenshots and motion evidence appear in the PR body when available. Full command logs stay in Project evidence when the PR shows excerpts.
 
 ## Everyday commands
 
@@ -11,6 +11,7 @@ one agent builds it, a different agent checks it works, and you get a draft pull
     hw probe PROJECT TASK_ID                         check workers and reclaim eligible ended worktrees
     hw tidy PROJECT                                  recover missed worktree cleanup across a Project
     hw tasks PROJECT                                 every task and its status
+    hw task correct-impact PROJECT TASK LEVEL --reason "..."   correct impact, reproduction or confidence
     hw status                                        what is running now
     hc attach NAME                                   watch an agent live (names from hw status)
 
@@ -26,6 +27,7 @@ directory in `generated_worktree_dirs` in `project.json`. See `hw help server` f
     hw setup --check          only report what is missing
     hw project add NAME --github owner/repo       add a Project from GitHub; hw clones it
     hw project add NAME --repo PATH --base main   add a checkout you already have
+    hw project grant NAME --push --pull-request   allow ready-for-review pull requests
     hw say NAME --base BRANCH "what you want"     start that task from another branch
     hw rules                  the house rules workers follow
     hw skills                 skills workers can load, and rules naming a missing one

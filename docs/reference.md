@@ -23,7 +23,7 @@ account may push to, with no allowlist and no hand-cloning. It asks GitHub for t
 branch, checks the account may push, then clones over HTTPS with `gh`'s sign-in into
 `HW_HOME/repos/owner/repo`. A repository it cannot push to is refused before anything is
 cloned, and a failed add leaves no Project behind. The add turns on the usual grants: push,
-draft pull requests and unsandboxed sessions. `--base BRANCH` picks another base branch.
+ready-for-review pull requests and unsandboxed sessions. `--base BRANCH` picks another base branch.
 `--repo PATH` adds a checkout you already have and clones nothing.
 
 Every new task fetches the Project's remote first and starts from the newest remote copy of
@@ -40,7 +40,69 @@ recorded unchanged with rising numbers before delivery; `say hello --number 1` r
 that exact message after a delivery error. Repeated numbers reuse their task and receive
 a repeat acknowledgement. A blocked coordinator is reported without forced input.
 `say hello --base feature/x "..."` records `feature/x` with that message: the task starts
-from the newest remote `feature/x` and its draft pull request opens against that branch.
+from the newest remote `feature/x` and its pull request opens against that branch.
+
+### Pull requests and evidence
+
+After the independent verifier and evidence reviewer pass the gate, the coordinator runs
+`hw pr PROJECT TASK_ID`. Owners can enable publishing with
+`hw project grant PROJECT --push --pull-request`. Existing Projects keep their grants, and
+`--draft-pr` remains an alias for the pull-request grant. Both verified and manual-verification
+pull requests open ready for review. The `--manual-verification` route requires independent
+review of the available proof. It marks the PR title with `[Needs manual verification]` and
+lists the environment-blocked checks in the body. It works with the repository's existing
+GitHub labels. The owner decides whether to merge.
+
+For visible changes, the verifier saves screenshots, a short video or an animated GIF in its
+evidence folder. The evidence reviewer selects inspected files and records their captions,
+SHA-256 hashes and any missing visual proof in `visuals.json` next to `review.md`. The PR
+shows selected media inline and labels stand-ins. Commands, check results and limitations
+remain in the body, including for tasks where visuals do not apply.
+
+To stay within GitHub's 65,536-character limit, Herdworks shows commands in their recorded
+order. It includes up to 600 characters per command and up to 400 characters from the first
+three lines of output. The command section uses at most 8,000 UTF-8 bytes and can use less
+when the rest of the body needs more room. The body says when this section contains only
+excerpts and gives the path to the full command logs in Project evidence. Herdworks stops
+before pushing if the required body sections exceed the available space.
+
+On GitHub.com and GitHub Enterprise Cloud, `gh` with `pr create --attach` support (v2.99.0
+or newer) uploads screenshots and playable videos directly to the repository's PR. On older
+clients or other hosts, Herdworks stores images and animated GIFs in the same repository under
+`hw-evidence/*` tags and embeds links pinned to their media commit. Keep these tags to preserve
+the images after the task branch is deleted. Use a GIF for interaction proof on this route.
+Compare the decoded GIF's before and after states with the recorded interaction before selecting it.
+Supported media are PNG, JPEG, GIF, WebP, MP4, MOV and WebM, up to 10 MB per file. Media shares
+the target repository's access scope. [GitHub attachment access](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files)
+
+A Bot can propose impact when it sends a task:
+
+```sh
+hw say hello "Fix the mobile overflow" --impact green --impact-reason "Local CSS fix with limited impact" --reproduction reproduced --confidence high
+hw tasks hello
+hw task impact hello HE-1 yellow --reason "The fix requires a production migration" --confidence medium
+hw task correct-impact hello HE-1 red --reason "The user confirmed an architecture redesign" --confidence high
+```
+
+Green requires a straightforward change with low impact if it goes wrong. This can cover
+small features, UI tweaks and reproduced bugs. Routine but consequential production data
+or database changes and deployments outside existing CI/CD are yellow. Major architectural
+redesigns and decisions requiring Architect or Arena are red. The highest applicable color
+wins. Use `unknown` with a reason when missing facts prevent a classification. Missing
+reproduction alone does not make the task yellow. See `hw help agent` for Bot guidance.
+
+The optional `--impact` and `--impact-reason` flags go together. With them, a Bot can also
+record `--reproduction` (`reproduced`, `unreproduced`, `unknown`, `not-applicable`) and
+`--confidence` (`high`, `medium`, `low`, `unknown`). A known production migration can
+be yellow while the reported symptom is still unreproduced and the assessment has low confidence.
+The proposal is recorded separately from the user's words. `task new --message NUMBER`
+attaches it to the task, and `tasks` and `status` display the assessment and its source.
+Replaying intake preserves the current assessment. The Bot or coordinator can update a
+proposal as facts change. Updates and corrections retain reproduction and confidence when
+their flags are omitted. Pass `unknown` to reset either. Run
+`correct-impact` outside Herdworks sessions as the owner to record or revise a correction.
+A proposal update cannot overwrite an owner correction. Impact records scope and leaves
+the existing verification, deployment and merge authority in effect.
 
 Replies are numbered `.md` files under `coordinator/outbox/`, beginning `REPLY`, `QUESTION`
 or `DONE`. `read --since N` returns only reply numbers greater than N. The coordinator
