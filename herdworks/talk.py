@@ -5,7 +5,6 @@ import time
 from . import hc
 from .impact import proposal
 from .limits import role_settings
-from .pickup import reclaim_worktrees
 from .projects import read_project, task_paths
 from .runs import ROOT, locked
 from .spawn import reconcile, write_journal
@@ -44,9 +43,8 @@ def _up(project, root):
         with locked(item.parent):
             try:
                 reconcile(item.parent)
-                reclaim_worktrees(item.parent)
             except (OSError, RuntimeError, ValueError) as error:
-                print(f"hw: {item.parent.name} not tidied: {error}", file=sys.stderr)
+                print(f"hw: {item.parent.name} launch recovery needs attention: {error}", file=sys.stderr)
     data = read_project(project)
     settings = role_settings(project, "coordinator")
     home = project.parents[1]

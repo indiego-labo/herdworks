@@ -4,7 +4,7 @@ from io import StringIO
 from unittest.mock import patch
 from herdworks.cli import main
 from herdworks.pickup import remove_worktree, stop, tidy
-from herdworks.runs import append_event, derive_status, git
+from herdworks.runs import append_event, derive_status, events, git
 from tests.support import RunCase
 
 
@@ -32,7 +32,7 @@ class ReclaimTests(RunCase):
                                          stuck_after_minutes=10))
         return wt
 
-    def test_probe_reclaims_ended_worktree_without_ending_live_worker(self):
+    def test_probe_reports_completed_worker_and_tidy_reclaims_its_worktree(self):
         ended = self.checkout('verify-1')
         live = self.checkout('verify-2')
         for wt in (ended, live):
@@ -43,12 +43,21 @@ class ReclaimTests(RunCase):
                 return dict(state='finished', status=None, reason='exited', exit_code=0)
             return dict(state='live', status='idle')
 
+        before = events(self.path)
         with patch('herdworks.hc.get', side_effect=get), \
                 patch('herdworks.hc.call', return_value={'text': 'completed screen'}) as call, \
                 redirect_stdout(StringIO()) as output:
-            for _ in range(2):
-                self.assertEqual(main(['probe', 'unit', 'HE-1']), 0)
+            self.assertEqual(main(['probe', 'unit', 'HE-1']), 0)
+            self.assertTrue(ended.is_dir())
+            self.assertTrue(live.is_dir())
+            self.assertEqual(events(self.path), before)
+            call.assert_not_called()
+
+            self.assertEqual(tidy(self.project), ['HE-1 reclaimed 1 worktrees'])
+            self.assertEqual(tidy(self.project), [])
             call.assert_called_once_with('read', '--json', 'verify-1')
+            self.assertEqual(events(self.path)[-1]['event'], 'worktree-reclaimed')
+            self.assertEqual(events(self.path)[-1]['folder'], 'verify-1')
         self.assertIn('PASS', output.getvalue())
         self.assertEqual((ended.parent / 'last-screen.txt').read_text(), 'completed screen')
         self.assertFalse(ended.exists())
