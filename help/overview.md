@@ -25,6 +25,7 @@ directory in `generated_worktree_dirs` in `project.json`. See `hw help server` f
 
     hw setup                  sign in, pick a model, add a Project; safe to run again
     hw setup --check          only report what is missing
+    hw update [REF]           update your installation or switch to a branch, tag or commit
     hw project add NAME --github owner/repo       add a Project from GitHub; hw clones it
     hw project add NAME --repo PATH --base main   add a checkout you already have
     hw project grant NAME --push --pull-request   allow ready-for-review pull requests

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import sys
 from . import hc
 from .gate import check_gate, gate, reap
@@ -99,6 +100,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Message a Project and follow its tasks. Start with: hw help")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("install")
+    command = sub.add_parser("update", help="update this Herdworks installation")
+    command.add_argument("ref", nargs="?", help="switch to this branch, tag or commit")
     sub.add_parser("config")
     command = sub.add_parser("help", help="guides for people and agents: hw help [agent|models|rules|server|automations|reference]")
     command.add_argument("topic", nargs="?")
@@ -256,6 +259,14 @@ def main(argv=None):
         elif args.command == "install":
             for path in install():
                 print(f"installed {path.stem}")
+        elif args.command == "update":
+            if not (ROOT / ".python").is_file():
+                raise ValueError("hw update needs an installation created by install.sh")
+            command = ["bash", str(ROOT / "install.sh")]
+            if args.ref:
+                command.append(args.ref)
+            env = dict(os.environ, HW_PREFIX=str(ROOT), HW_NO_MODIFY_PATH="1")
+            return subprocess.run(command, env=env).returncode
         elif args.command == 'memory':
             project = project_path(args.project)
             read_project(project)
