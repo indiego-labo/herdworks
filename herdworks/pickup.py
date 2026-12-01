@@ -168,8 +168,8 @@ def close(path, reason=None, *, safe_only=False):
                 if hc.get(event['address']).get('state') == 'live':
                     raise ValueError('task still has live workers; reap or stop it before closing')
         if safe_only:
-            if list(path.glob('*/wt')) or list(path.glob('.setup-*.json')):
-                raise ValueError('worker folders retained; inspect them before closing the task')
+            if any(path.glob('.setup-*.json')) or any(path.glob('*/launch-pending.json')):
+                raise ValueError('worker launch recovery is pending')
             removed = []
         else:
             removed = remove_task_worktrees(path)
@@ -207,7 +207,12 @@ def tidy(project):
                 state = pr_state(project, pr['url'])
                 if state in ('MERGED', 'CLOSED'):
                     close(path, reason=f'pull request {state.lower()}', safe_only=True)
-                    lines.append(f'{path.name} closed: pull request {state.lower()}')
+                    retained = list(path.glob('*/wt'))
+                    summary = f'{path.name} closed: pull request {state.lower()}'
+                    if retained:
+                        noun = 'checkout' if len(retained) == 1 else 'checkouts'
+                        summary += f' (kept {len(retained)} worker {noun})'
+                    lines.append(summary)
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
             lines.append(f'{path.name} not tidied: {error}')
     return lines

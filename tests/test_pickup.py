@@ -146,12 +146,23 @@ class ReclaimTests(RunCase):
                 self.assertEqual((wt / 'hello.py').read_bytes(), edits)
                 self.assertEqual(git(wt, 'ls-files', '-v', 'hello.py'), index_entry)
 
-    def test_tidy_does_not_force_removal_when_a_pull_request_ended(self):
+    def test_tidy_closes_ended_task_and_preserves_retained_worktree(self):
         wt = self.checkout('verify-1')
         (wt.parent / 'verdict.md').write_text('PASS\n')
         (wt / 'untracked').write_text('keep this\n')
         append_event(self.path, dict(event='pr', url='fixture', commit='x'))
         with patch('herdworks.pickup.pr_state', return_value='MERGED'), \
                 patch('herdworks.hc.get', return_value=dict(state='missing')):
-            self.assertIn('worker folders retained', tidy(self.project)[0])
+            self.assertEqual(tidy(self.project),
+                             ['HE-1 closed: pull request merged (kept 1 worker checkout)'])
+            self.assertEqual(tidy(self.project), [])
         self.assertEqual((wt / 'untracked').read_text(), 'keep this\n')
+        self.assertEqual(events(self.path)[-1]['event'], 'closed')
+
+    def test_tidy_keeps_task_open_during_launch_recovery(self):
+        (self.path / '.setup-build-1.json').write_text('{}')
+        append_event(self.path, dict(event='pr', url='fixture', commit='x'))
+        with patch('herdworks.pickup.pr_state', return_value='CLOSED'):
+            self.assertEqual(tidy(self.project),
+                             ['HE-1 not tidied: worker launch recovery is pending'])
+        self.assertFalse(any(e['event'] == 'closed' for e in events(self.path)))

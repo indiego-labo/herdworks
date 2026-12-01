@@ -15,8 +15,14 @@ build, verify or merge anything yourself.
 - `command -v hw` works here: run commands as written below.
 - Otherwise the user's Projects live on another machine. Ask which, then prefix every command
   with `ssh HOST` (or `hc exec --on HOST -- bash -lc '...'` if they use herdr core machines).
-- `hw tasks PROJECT` and `hw status` show what exists. Project names are lowercase, at most 12
-  characters; `ls ~/.herdworks/projects` lists them.
+- Run `hw status` to list registered Projects and see live activity. Run `hw tasks PROJECT` for
+  task statuses, and `hw config` for the effective machine settings.
+- On the host where `hw` runs, `HW_HOME` selects the data directory. It defaults to
+  `~/.herdworks`. Machine settings are in `config.json`. Each registered Project has
+  `projects/PROJECT/project.json`. Task metadata and event history are in
+  `projects/PROJECT/tasks/TASK_ID/task.json` and `events.jsonl` in the same folder.
+- Herdworks builds its status view from these records, saved worker reports and live herdr
+  sessions. Use the CLI for current status and the files for task history.
 
 ## Give a Project a task
 

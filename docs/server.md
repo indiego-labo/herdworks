@@ -66,7 +66,9 @@ with unfinished steps, Git locks, local changes, untracked files, or a verifier 
 differs from the assigned commit. It keeps checkouts with assume-unchanged or skip-worktree
 index flags because Git status can miss edits to those files. Ignored files keep a checkout
 in place unless the Project owner has explicitly allowed their directory to be removed.
-Tidy closes a task with a merged or closed pull request once its worker checkouts are gone.
+Tidy closes a task with a merged or closed pull request once its workers have ended
+and any pending launches are settled. If it keeps a checkout, it reports that in its
+output. Later tidy runs can reclaim retained checkouts when they become eligible.
 
 For a Node Project, the owner can add `"generated_worktree_dirs": ["node_modules", ".next"]`
 to its existing `project.json` in the Herdworks home. List only top-level directories whose
