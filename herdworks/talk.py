@@ -1,5 +1,6 @@
 import json
 import shlex
+import sys
 import time
 from . import hc
 from .impact import proposal
@@ -40,7 +41,10 @@ def _up(project, root):
         hc.call("rm", observed["address"])
     for item in task_paths(project):
         with locked(item.parent):
-            reconcile(item.parent)
+            try:
+                reconcile(item.parent)
+            except (OSError, RuntimeError, ValueError) as error:
+                print(f"hw: {item.parent.name} launch recovery needs attention: {error}", file=sys.stderr)
     data = read_project(project)
     settings = role_settings(project, "coordinator")
     home = project.parents[1]

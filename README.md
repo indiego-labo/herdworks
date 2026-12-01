@@ -79,6 +79,10 @@ Agents run in [herdr core](https://github.com/herdrdev/herdr-core) terminals, so
 working when you close the window. Watch one live with `hc attach NAME` (`hw status`
 prints the names).
 
+Worker cleanup can reclaim eligible worktrees after workers exit. Use `hw tidy PROJECT`
+to recover missed cleanup. Task branches, evidence and checkouts with local changes
+stay in place. See [Disk space](docs/server.md#disk-space).
+
 `hw help` is the short guide; `hw help TOPIC` covers models, house rules, servers and more.
 
 ## Use it from Claude
