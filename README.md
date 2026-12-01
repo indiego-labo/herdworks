@@ -26,6 +26,11 @@ hw setup
 type into the browser), which model to use (a free one is offered for a first try), and which
 GitHub repository to start with. Run it again any time; it skips what is already done.
 
+Run `hw update` to update Herdworks. Rerunning the install command above does the same
+thing and also works with older versions. Both use the installation's repository and
+ref by default and keep your config and Projects. Use `hw update REF` to switch to
+a different branch, tag or commit.
+
 ## Use it
 
 ```sh

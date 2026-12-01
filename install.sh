@@ -13,25 +13,45 @@
 #   Herdworks    this repository                      ~/.local/share/herdworks, ~/.local/bin/hw
 #
 # Settings, all optional:
-#   HW_REF     branch, tag or commit to install (default main; the first argument wins)
-#   HW_REPO    where to install from (default https://github.com/indiego-labo/herdworks.git)
+#   HW_REF     branch, tag or commit (default installed ref or main; the first argument wins)
+#   HW_REPO    source repository (default installed origin or https://github.com/indiego-labo/herdworks.git)
 #   HW_PREFIX  install folder (default ${XDG_DATA_HOME:-~/.local/share}/herdworks)
-#   HW_BIN     folder for commands (default ~/.local/bin)
+#   HW_BIN     folder for commands (default installed location or ~/.local/bin)
 #   HW_NO_MODIFY_PATH=1  leave shell startup files alone
 #   XDG_CONFIG_HOME selects where herdr core's templates are written, as hc does.
 
 # Everything runs inside main, so a download cut short by the network runs nothing.
-main() {
+main() (
     set -euo pipefail
 
-    local ref=${1:-${HW_REF:-main}}
-    local repo=${HW_REPO:-https://github.com/indiego-labo/herdworks.git}
     local prefix=${HW_PREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/herdworks}
-    local bindir=${HW_BIN:-$HOME/.local/bin}
     local opencode_dir=$HOME/.opencode/bin
-
     case "$prefix" in /*) ;; *) fail "HW_PREFIX must be an absolute path: $prefix" ;; esac
+
+    mkdir -p "$(dirname "$prefix")"
+    if [ -d "$prefix" ]; then
+        prefix=$(cd "$prefix" && pwd -P)
+    else
+        prefix="$(cd "$(dirname "$prefix")" && pwd -P)/$(basename "$prefix")"
+    fi
+    local lock="$prefix.install-lock" launcher= previous= commit=
+    mkdir "$lock" || fail "could not lock $prefix; another install or update may be running"
+    trap 'finish_install "$lock" "$launcher" "$prefix" "$previous" "$commit"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    local installed_ref= installed_bin= installed_repo= status
+    if [ -e "$prefix" ]; then
+        [ -d "$prefix/.git" ] && [ -f "$prefix/.python" ] ||
+            fail "$prefix exists and is not a Herdworks install; choose another HW_PREFIX"
+        if [ -f "$prefix/.hw-install" ]; then
+            { IFS= read -r installed_ref; IFS= read -r installed_bin; } < "$prefix/.hw-install"
+        fi
+    fi
+    local ref=${1:-${HW_REF:-${installed_ref:-main}}}
+    local bindir=${HW_BIN:-${installed_bin:-$HOME/.local/bin}}
     case "$bindir" in /*) ;; *) fail "HW_BIN must be an absolute path: $bindir" ;; esac
+    [ ! -d "$bindir/hw" ] || fail "$bindir/hw is a directory; choose another HW_BIN"
 
     local os arch
     case "$(uname -s)" in
@@ -55,6 +75,16 @@ main() {
         need git "run: sudo apt-get install -y git   (or your distribution's equivalent), then run this again"
     fi
     ok "$os on $arch, with git, curl and tar"
+
+    if [ -d "$prefix/.git" ]; then
+        status=$(git -C "$prefix" status --porcelain)
+        [ -z "$status" ] || fail "$prefix has local changes; use a separate clone for edits"
+        previous=$(git -C "$prefix" rev-parse --verify HEAD)
+        installed_repo=$(git -C "$prefix" config --get remote.origin.url)
+    fi
+    local repo=${HW_REPO:-${installed_repo:-https://github.com/indiego-labo/herdworks.git}}
+    local fetch_source=origin
+    if [ -n "$installed_repo" ] && [ "$repo" != "$installed_repo" ]; then fetch_source=$repo; fi
 
     mkdir -p "$bindir"
     export PATH="$bindir:$opencode_dir:$PATH"
@@ -105,29 +135,38 @@ main() {
     fi
 
     step "Herdworks"
-    if [ -e "$prefix" ]; then
-        [ -d "$prefix/.git" ] || fail "$prefix exists and is not a Herdworks install; move it aside and run this again"
-        [ -z "$(git -C "$prefix" status --porcelain)" ] ||
-            fail "$prefix has local changes. It is an install, not a place to edit; work in a clone instead"
-        git -C "$prefix" remote set-url origin "$repo"
-    else
-        mkdir -p "$(dirname "$prefix")"
-        git clone --quiet --no-checkout "$repo" "$prefix"
+    if [ -z "$previous" ]; then
+        git clone --quiet -- "$repo" "$prefix"
+        printf '%s\n' "$python" > "$prefix/.python"
     fi
-    git -C "$prefix" fetch --quiet --tags --prune origin '+refs/heads/*:refs/remotes/origin/*'
-    local commit
-    commit=$(git -C "$prefix" rev-parse --quiet --verify "refs/remotes/origin/$ref^{commit}" ||
-             git -C "$prefix" rev-parse --quiet --verify "$ref^{commit}") ||
+    git -C "$prefix" fetch --quiet --tags --prune -- "$fetch_source" '+refs/heads/*:refs/remotes/origin/*'
+    commit=$(git -C "$prefix" rev-parse --quiet --verify --end-of-options "refs/remotes/origin/$ref^{commit}" ||
+             git -C "$prefix" rev-parse --quiet --verify --end-of-options "$ref^{commit}") ||
         fail "no branch, tag or commit named $ref in $repo"
-    git -C "$prefix" checkout --quiet --detach "$commit"
-    # bin/hw reads this to find a Python new enough, whoever starts it.
-    printf '%s\n' "$python" > "$prefix/.python"
-    rm -f "$bindir/hw"
-    printf '#!/bin/sh\nexec "%s" "$@"\n' "$prefix/bin/hw" > "$bindir/hw"
-    chmod 755 "$bindir/hw"
-    "$bindir/hw" install >/dev/null
-    ok "Herdworks $(git -C "$prefix" rev-parse --short HEAD) ($ref) in $prefix"
 
+    launcher=$(mktemp "$bindir/.hw.XXXXXX")
+    "$python" -c 'import shlex, sys; print("#!/bin/sh\nexec " + shlex.quote(sys.argv[1]) + " \"$@\"")' \
+        "$prefix/bin/hw" > "$launcher"
+    chmod 755 "$launcher"
+    printf '%s\n' "$python" > "$lock/python"
+    printf '%s\n%s\n' "$ref" "$bindir" > "$lock/install"
+    git -C "$prefix" checkout --quiet --detach "$commit"
+    quietly "Herdworks templates" "$python" "$prefix/bin/hw" install
+    if [ "$fetch_source" != origin ]; then git -C "$prefix" remote set-url origin "$repo"; fi
+    local was_installed=
+    if [ -f "$prefix/.hw-install" ] || [ -f "$bindir/hw" ]; then was_installed=1; fi
+    mv -f "$lock/python" "$prefix/.python"
+    mv -f "$lock/install" "$prefix/.hw-install"
+    mv -f "$launcher" "$bindir/hw"
+    local old=$previous
+    previous=
+    if [ -n "$old" ] && [ -n "$was_installed" ]; then
+        local change="Updated Herdworks from $(git -C "$prefix" rev-parse --short "$old") to"
+        if [ "$old" = "$commit" ]; then change="Herdworks is already at"; fi
+        ok "$change $(git -C "$prefix" rev-parse --short HEAD) ($ref) in $prefix"
+        return
+    fi
+    ok "Installed Herdworks $(git -C "$prefix" rev-parse --short HEAD) ($ref) in $prefix"
     if [ "${HW_NO_MODIFY_PATH:-0}" != 1 ]; then
         add_to_path "$bindir" "$opencode_dir"
     fi
@@ -141,6 +180,17 @@ main() {
     fi
     printf 'hw setup signs you in to GitHub and a model provider, then adds your first Project.\n'
     printf 'hw help explains everything else.\n'
+)
+
+finish_install() {
+    local lock=$1 launcher=$2 prefix=$3 previous=$4 commit=$5
+    if [ -n "$previous" ] && [ -n "$commit" ] && [ "$previous" != "$commit" ]; then
+        git -C "$prefix" checkout --quiet --detach "$previous" ||
+            printf 'Could not restore Herdworks at %s\n' "$previous" >&2
+    fi
+    if [ -n "$launcher" ]; then rm -f "$launcher"; fi
+    rm -f "$lock/python" "$lock/install"
+    rmdir "$lock"
 }
 
 step() { printf '\n\033[1m%s\033[0m\n' "$1"; }
