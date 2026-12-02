@@ -1,17 +1,19 @@
+import io
 import json
 import os
+from contextlib import redirect_stderr
 from pathlib import Path
 import runpy
 import sys
 from unittest.mock import patch
 
-from herdworks import hc
 from herdworks.cli import main, task_lines
 from herdworks.home import sandbox_setting
 from herdworks.limits import config, role_settings
 from herdworks.pickup import close, stop, tidy
 from herdworks.projects import new_task
 from herdworks.runs import ROOT, append_event, git
+from herdworks.spawn import spawn
 from tests.support import RunCase
 
 
@@ -60,15 +62,22 @@ class HostTests(RunCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'sandbox'):
                 sandbox_setting(dict(sandbox=invalid))
 
-    def test_role_refused_on_linux_before_task_or_launch(self):
-        with patch('herdworks.projects.sys.platform', 'linux'), patch('herdworks.hc.call') as call:
-            with self.assertRaisesRegex(ValueError, '--role.*Linux'):
-                new_task(self.project, self.brief, roles={'build': '/bin/true'})
-            with self.assertRaisesRegex(RuntimeError, '--role'):
-                hc.launch(name='bad', cwd=self.repo, template='none', task='none',
-                          identity='bad', role='build', program='/bin/true')
-            call.assert_not_called()
+    def test_task_new_rejects_removed_role_option(self):
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit) as error:
+            main(['task', 'new', 'unit', '--brief', str(self.brief), '--role', 'build', '/bin/true'])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn('unrecognized arguments: --role', output.getvalue())
         self.assertFalse((self.project / 'tasks/HE-2').exists())
+
+    def test_legacy_task_with_custom_worker_cannot_launch(self):
+        metadata = self.path / 'task.json'
+        data = json.loads(metadata.read_text())
+        data['roles'] = {'build': '/bin/true'}
+        metadata.write_text(json.dumps(data))
+        with patch('herdworks.hc.launch') as launch:
+            with self.assertRaisesRegex(ValueError, 'removed custom worker program'):
+                spawn(self.path)
+            launch.assert_not_called()
 
     def worktree(self, name, branch=None):
         wt = self.path / name / 'wt'
@@ -139,14 +148,18 @@ class HostTests(RunCase):
     def test_tidy_closes_merged_and_closed_pull_requests_only(self):
         from herdworks.runs import events
         builder = self.worktree('build-1', 'hw/HE-1')
+        git(builder, 'commit', '--allow-empty', '-m', 'test: build')
+        commit = git(builder, 'rev-parse', 'HEAD')
+        (builder.parent / 'report.md').write_text(f'READY {commit}\n')
+        append_event(self.path, dict(event='session', role='build', folder='build-1', address='owned'))
         append_event(self.path, dict(event='pr', url='https://github.com/o/r/pull/1', commit='x'))
         second, _ = new_task(self.project, self.brief)
         append_event(second, dict(event='pr', url='https://github.com/o/r/pull/2', commit='y'))
         states = {'https://github.com/o/r/pull/1': 'MERGED', 'https://github.com/o/r/pull/2': 'OPEN'}
         with patch('herdworks.pickup.pr_state', side_effect=lambda project, url: states[url]), \
-                patch('herdworks.hc.get', return_value=dict(state='finished')):
+                patch('herdworks.hc.get', return_value=dict(state='missing')):
             self.assertEqual(tidy(self.project),
-                             ['HE-1 closed: pull request merged, removed 1 worktrees'])
+                             ['HE-1 reclaimed 1 worktrees', 'HE-1 closed: pull request merged'])
             self.assertEqual(tidy(self.project), [])
         self.assertFalse(builder.exists())
         self.assertEqual(events(self.path)[-1]['reason'], 'pull request merged')
@@ -162,6 +175,8 @@ class HostTests(RunCase):
 
     def test_tidy_clears_worktrees_left_by_an_older_stop(self):
         builder = self.worktree('build-1', 'hw/HE-1')
+        append_event(self.path, dict(event='session', role='build', folder='build-1', address='owned'))
         append_event(self.path, dict(event='stop'))
-        self.assertEqual(tidy(self.project), ['HE-1 stopped: removed 1 worktrees'])
+        with patch('herdworks.hc.get', return_value=dict(state='missing')):
+            self.assertEqual(tidy(self.project), ['HE-1 reclaimed 1 worktrees'])
         self.assertFalse(builder.exists())

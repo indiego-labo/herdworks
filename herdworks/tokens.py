@@ -3,9 +3,10 @@
 `total` is what a session spent: input, output and reasoning tokens. Cached input is kept beside it
 and never added in: an agent re-reads its whole context from the cache on every turn, so cache reads
 run to many times the fresh input and say little about what a task cost."""
-import os
 import sqlite3
 from pathlib import Path
+
+from .limits import config
 
 SPENT = ("input", "output", "reasoning")
 CACHED = ("cache_read", "cache_write")
@@ -17,7 +18,7 @@ def opencode_db():
 
 
 def codex_db():
-    home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+    home = Path(config()["codex_home"])
     found = sorted(home.glob("state_*.sqlite"), key=lambda p: int(p.stem.split("_")[1]) if p.stem.split("_")[1].isdecimal() else -1)
     return found[-1] if found else home / "state.sqlite"
 
@@ -30,7 +31,7 @@ def query(database, sql, *values):
     if not Path(database).is_file():
         return None
     try:
-        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=1)
+        connection = sqlite3.connect(Path(database).absolute().as_uri() + "?mode=ro", uri=True, timeout=1)
         try:
             return connection.execute(sql, values).fetchone()
         finally:

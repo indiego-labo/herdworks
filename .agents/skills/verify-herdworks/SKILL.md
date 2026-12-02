@@ -34,9 +34,9 @@ Journeys:
 - question-and-answer: send ambiguous.md; inspect one QUESTION, waiting on you and no commit.
   Send the actual approved choice "Welcome aboard, Ada!" and require verified. The harness
   supplies this simulated product-owner answer; all messaging, code and verification are real.
-- fail-and-fix: substitute only the first builder with planted/apply-wrong.sh in task.json before
-  it launches. Remove that override after its report. Require first real FAIL, a fresh builder
-  name, diagnosis, new commit, real PASS/CONFIRMED and verified. Inspect its recorded provenance.
+- fail-and-fix: the disposable repository tells its first builder to run planted/apply-wrong.sh.
+  Require its planted report, a real FAIL, a fresh builder, diagnosis, new commit, real
+  PASS/CONFIRMED and verified. All workers use the configured agent templates.
 - pickup: kill the coordinator while its real verifier is working; call up. Require no second
   builder and verified. The name stays f-hello-coord; addresses change. A killed child without an
   artifact must be replaced by the coordinator, with a new step attempt and no repeated build. After
@@ -49,7 +49,7 @@ Journeys:
   exactly one task, ending verified. No new inbox entry is allocated for a redelivery.
 - draft-pr: use a local bare remote and planted/fake-gh.sh, grant push and draft-pr, send
   shout.md through the real coordinator. Require the remote branch at the verified SHA, one
-  pr create --draft with all four body sections and verifier commands/output, DONE with its
+  ready-for-review pr create with the four core body sections and verifier commands/output, DONE with its
   address, and tasks for review. Inspect fake-gh.jsonl, pr-body.md, remote.json and timing.json.
 - no-grant: same local remote and stand-in, with both grants off. Require no remote refs, no
   fake-gh call, verified status, and DONE naming both missing grants and the verified commit.
@@ -65,7 +65,7 @@ terminal text, direct CLI output, gate output and cleanup.json. Startup failures
 attempts retain evidence too. For a verified journey the final screen in screens.json is captured after a fresh gate
 call returns VERIFIED; stop instead captures stopped status, DONE and catchup.md. Feature coverage and historical proof are in [features/README.md](features/README.md).
 Real boundaries: hc, Codex, sandbox, git, Herdworks CLI and hello. Substitutions: disposable target
-repository; one planted builder in fail-and-fix; owner choice in question-and-answer; intentional
+repository with a planted first commit in fail-and-fix; owner choice in question-and-answer; intentional
 coordinator loss in pickup; local bare remote and fake gh in draft-pr/no-grant. This is producer proof on a fixture, not proof of arbitrary repositories
 or an independent verdict for Herdworks itself. The driver supplies that verdict separately.
 
@@ -75,6 +75,12 @@ compresses captured elapsed time and does not claim real-time playback. Retain i
 and timestamps; its final frame must be after the gate passes. Save screenshots of tasks and QUESTION. For FP-2 render draft-pr/tasks.txt and draft-pr/pr-body.md
 to review/tasks.png and review/pr-body.png, and inspect them. The real-repository journey and video
 belong to the driver; this helper never touches a real GitHub remote or invokes real gh for FP-2.
+For terminal motion fixtures, render timed text captures together with `render.py`. The
+renderer gives every capture the same canvas. An FFmpeg input sequence of separately
+rendered PNGs can change height when output adds a line, resetting the filters and dropping
+a state. To prove motion publication, match the tested file to the attachment receipt or
+recover the published blob. Inspect the decoded before and after states of that exact MP4
+or GIF against the captures. Frame counts and hashes alone do not show the interaction.
 
 ## Cleanup
 The helper ends/removes only sessions with this Project's labels and cleans its worker worktrees.
@@ -128,7 +134,7 @@ removes the detached driver terminal, which is labelled `hwrun=PROJECT:TASK` rat
 Remote-converse runs on Linux through hc exec --on, with real opencode sessions
 and deepseek/deepseek-flash for all four roles, the same configuration as FP-3.
 Use the remote host's installation ~/.opencode/bin/opencode by adding its
-folder to PATH; never copy credentials. No planted --role overrides run on Linux.
+folder to PATH. Keep credentials on that host.
 ffmpeg is needed only for rendering media, not the journey doctor or remote run.
 
 Register a separate remote session: `hc machine add remote-host --name remote-host

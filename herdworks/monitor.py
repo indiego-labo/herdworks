@@ -79,7 +79,7 @@ def timeline(path):
         name = event.get("name")
         text = {"session": f"started {event.get('role')} {name}" + (f", replacing {event['replaces']}" if event.get("replaces") else ""),
                 "gate": "gate VERIFIED" if event.get("passed") else "gate REFUSED: " + "; ".join(event.get("reasons", [])),
-                "run": event.get("action"), "pr": f"opened draft pull request {event.get('url')}",
+                "run": event.get("action"), "pr": f"opened pull request {event.get('url')}",
                 "stop": "stopped its workers", "resumed": "resumed", "closed": "closed",
                 "rewind": "answer " + ", ".join(map(str, event.get("answers", []))) + " is handed to a new builder",
                 "escalated": f"escalated: the same refusal on {event.get('failures')} commits",

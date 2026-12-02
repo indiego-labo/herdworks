@@ -23,6 +23,10 @@ def config(home=None):
         if name != 'min_free_disk_gb' and (not isinstance(value, int) or value < 1):
             raise ValueError(f'{name} must be a positive integer')
     result['sandbox'] = sandbox_setting(result)
+    codex_home = result.get('codex_home', 'codex-home')
+    if not isinstance(codex_home, str) or not codex_home.strip():
+        raise ValueError('codex_home must be a nonempty directory path')
+    result['codex_home'] = str((home / Path(codex_home).expanduser()).resolve())
     validate_agents(result.get('agents', {}))
     return result
 

@@ -1,4 +1,4 @@
-"""`hw run`: take one task from a request to a verified branch or draft pull request.
+"""`hw run`: take one task from a request to a verified branch or pull request.
 
 No coordinator agent is involved. The loop reads the records the gate reads, does the one next
 thing they call for with the existing tools (spawn, gate, reap, pr) and repeats. A resumed run
@@ -130,7 +130,7 @@ def start(path, role, replaces=None):
 
 
 def deliver(path, commit, manual=False):
-    """End a task the gate passed: a draft pull request when the Project grants it, else the verified branch."""
+    """End a task the gate passed: a pull request when the Project grants it, else the verified branch."""
     data = read_task(path)
     name, task = data["project"], data["id"]
     where = f"commit {commit} on branch {data['branch']}"  # no local path: the reason is sent to the webhook
@@ -140,18 +140,23 @@ def deliver(path, commit, manual=False):
     if missing and manual:
         return Step("blocked", "pr", reason="needs manual verification of: " + "; ".join(blocked_requirements(path))
                     + f". Everything else passed for {where}",
-                    next_step=f"check those by hand; to hand it over as a draft: hw project grant {name} --push --draft-pr, "
+                    next_step=f"check those by hand; to open a pull request: hw project grant {name} --push --pull-request, "
                               f"then hw pr {name} {task}{flag}")
     if missing:
         return Step("done", "done", reason=f"verified: {where}. No pull request, because the Project has not granted "
                     + ", ".join(missing),
-                    next_step=f"review the branch; for draft pull requests: hw project grant {name} --push --draft-pr")
+                    next_step=f"review the branch; for pull requests: hw project grant {name} --push --pull-request")
     try:
         url = open_pr(path, manual_verification=manual)
-    except (ValueError, RuntimeError) as error:
-        return Step("blocked", "pr", reason=f"{'built' if manual else 'verified'}: {where}, but the draft pull request "
+    except (OSError, ValueError, RuntimeError) as error:
+        if any(event.get("event") == "pr-started" for event in events(path)):
+            published = recorded_pr(path)
+            destination = published["url"] if published else f"the GitHub pull requests for {data['branch']}"
+            return Step("blocked", "pr", reason=f"pull request publication needs review for {where}: {error}",
+                        next_step=f"inspect {destination} before retrying")
+        return Step("blocked", "pr", reason=f"{'built' if manual else 'verified'}: {where}, but the pull request "
                     f"was not opened: {error}", next_step=f"fix the cause, then: hw pr {name} {task}{flag}")
-    return Step("done", "done", reason=("needs manual verification; " if manual else "verified; ") + f"draft pull request: {url}",
+    return Step("done", "done", reason=("needs manual verification; " if manual else "verified; ") + f"pull request: {url}",
                 next_step="review and merge it")
 
 
@@ -194,7 +199,7 @@ def advance(path, now=None):
     pr = recorded_pr(path)
     if pr:
         return Step("done", "done", reason=("needs manual verification; " if pr.get("manual_verification") else "verified; ")
-                    + f"draft pull request: {pr['url']}", next_step="review and merge it")
+                    + f"pull request: {pr['url']}", next_step="review and merge it")
     workers = [e for e in history if e.get("event") == "session" and e.get("role") in ARTIFACT]
     last = workers[-1] if workers else None
     if is_stopped(path):

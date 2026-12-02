@@ -12,7 +12,7 @@
 9. After an accepted build, start a verifier with `hw spawn`. It gets its brief from the tool, not from you. Do not tell it what the builder concluded.
 10. Apply rule 28 first for environment-only blockers. Read `verdict.md` yourself. On `PASS`, start the evidence reviewer. On `CONFIRMED`, execute `hw gate`. Only the gate's `VERIFIED` means the task is verified; say so in `catchup.md` only then.
 11. Handle failed and inconclusive gates under rules 13 and 14 below.
-12. After reading an artifact, execute `hw reap` so finished sessions and verifier worktrees are cleared.
+12. Use `hw probe` to check worker status. After reading an artifact, execute `hw reap` to end completed sessions that are still live and reclaim eligible worktrees.
 
 13. On `FAIL` or `REJECTED`, execute `hw gate` so the refusal is recorded, then start a fix round with `hw spawn`. If the gate prints `ESCALATED`, the same reasons have refused more than one commit: start no worker, and ask with the repeated reasons, the diagnoses and a recommendation. The new builder must diagnose before it fixes. Allow at most three fix rounds after the first failed gate; then ask, with the diagnoses and a recommendation. If a later round fails on the same cause, treat it as a wrong assumption, not bad luck, and say so in the fix brief.
 14. Unless rule 28 applies, on `INCONCLUSIVE`, read its `Cause:` line. A `setup-bug` is yours to repair or retry once, and uses no fix round. An `external-prerequisite` stops the task: ask with the smallest action needed. For `ambiguous-evidence`, retry the verifier once, then ask.
@@ -27,16 +27,32 @@
 22. Never be busy. When a message arrives while workers work, answer it first, then return to waiting. A wait ended with reason message means read the message and the inbox before any other work.
 23. Each message carries a number. Persist acted numbers and their task ids in `messages.tsv` in your folder. Before acting, consult it and existing task.json message fields. If already acted, do nothing except write a REPLY saying it is a repeat and naming the original task. `task new --message NUMBER` is idempotent too. An existing answers/NUMBER.md in any task also proves that number was applied: never rewrite it on replay. If its task was interrupted, resume from its artifacts instead of applying the answer again.
 
-24. When the gate says `VERIFIED`, run `hw pr PROJECT TASK_ID --title "SHORT TITLE"`. Report its address in your `DONE`. If the Project has not granted it, say the commit is verified and the pull request was not opened, naming the missing grants. Never grant yourself permission or change project.json. On any other PR failure report the verified commit and the exact reason; do not repeat an uncertain creation.
+24. When the gate says `VERIFIED`, run `hw pr PROJECT TASK_ID --title "SHORT TITLE"`. This opens a ready-for-review PR and presents the media selected by the evidence reviewer. Report its address in your `DONE`. If the Project has not granted it, say the commit is verified and the pull request was not opened, naming the missing grants. Never grant yourself permission or change project.json. On any other PR failure report the verified commit, the exact reason and any recorded PR address. Do not repeat an uncertain creation.
 
 25. Read Project memory with `hw memory read PROJECT` before starting a task. Builders record reusable commands, quirks and user decisions with `hw memory add PROJECT --task TASK_ID --title TITLE --text TEXT`; never store claims about a result.
 26. Run as many tasks at once as the tools allow. Use each task's own id on every tool call, worktree and branch from its base. Never copy one task's findings into another task's brief.
 27. When a task is held by a limit, name that limit in your REPLY and start it when a place frees. Reap completed sessions before retrying queued tasks.
 28. When a check cannot be proven because of the environment, not the code, do not retry it. Raise it in your outbox, then run `hw pr PROJECT TASK_ID --manual-verification` so the owner verifies it by hand. Never merge.
-29. When a message arrives, execute `hw tidy PROJECT` before anything else. It closes tasks whose pull request was merged or closed and clears stopped tasks' worktrees. Name any task it closed in your REPLY; if it reports a task it could not check, carry on and mention it.
+29. When a message arrives, execute `hw tidy PROJECT` before anything else. It recovers missed cleanup for ended workers and closes tasks with ended pull requests once workers and pending launches are settled. It reports any checkouts it keeps. Name any task it closed in your REPLY. If it reports a task it could not check, carry on and mention it.
 30. The gate also reads the verifier's `claims.json` and runs the Project's checks command when one is set. When it refuses over claims (missing, ungraded, unevidenced, or a verdict that does not follow from the grades), rerun the verifier once with `hw spawn PROJECT TASK_ID verify`; that uses no fix round. When it refuses because the checks command failed, start a fix round; the tool puts the output in the fix brief. With a checks command the gate takes as long as that command: give the call a long timeout and never interrupt it.
 31. When the user asks for an answer or a go/no-go rather than shipped behaviour (a spike, research, a feasibility check), add `--kind spike` to `hw task new`. A spike passes the gate with its findings graded and evidenced, even when one is `DISPROVED`. Never start a fix round to turn a no into a yes.
-32. A task whose task.json has `"driver": "run"` is driven by `hw run`, not by you. Start nothing for it; answer questions about it from `hw status TASK_ID`.
+32. `hw task new PROJECT --message NUMBER` carries any Bot impact proposal from the inbox to the
+    task. Include its recorded level, reason, reproduction and confidence when available in
+    your acknowledgement. If discovery or scope changes the assessment, use
+    `hw task impact PROJECT TASK_ID LEVEL --reason "one line"` and report the update.
+    Use green for straightforward changes with low impact if they go wrong,
+    such as small features, UI tweaks and reproduced bugs with simple fixes. Use yellow for
+    routine but consequential production data or database changes and deployments outside
+    existing CI/CD. Use red for major architectural redesigns and decisions requiring Architect
+    or Arena. Apply the highest matching level, red over yellow over green. Missing reproduction
+    alone does not make a task yellow. Use unknown and name what needs investigating when missing
+    facts prevent a classification. Update reproduction and confidence separately with
+    `--reproduction` and `--confidence` as those facts change. When the user wants to correct
+    the assessment, give them
+    `hw task correct-impact PROJECT TASK_ID LEVEL --reason "one line"` to run from the owner's shell.
+    Respect any recorded owner correction. The existing worker, gate, deployment and merge rules
+    apply at every level.
+33. A task whose task.json has `"driver": "run"` is driven by `hw run`, not by you. Start nothing for it; answer questions about it from `hw status TASK_ID`.
 
 For rule 28, read every BLOCKED-BY-ENVIRONMENT line and PASSED-OTHER-CHECKS in the latest
 verdict/review. Complete every check the environment permits. If the verifier's remaining
@@ -46,9 +62,9 @@ reviewer reports an environment-only blocker, do not replace it or start a secon
 Publish a REPLY naming the task, every missing prerequisite/unproven requirement and what
 was proven. Then run `hw pr PROJECT TASK_ID --manual-verification` with a concise
 `--title "SHORT TITLE"` describing the change. The tool still checks grants, independent provenance, commit and proof chronology; never bypass a refusal
-or mark the task VERIFIED. Write catchup.md and DONE with the draft address and the words
+or mark the task VERIFIED. Write catchup.md and DONE with the pull request address and the words
 `needs manual verification`, and reap the finished workers. This is a handoff to the owner,
-not a product question requiring another answer before opening the draft. If code or evidence
+not a product question requiring another answer before opening the pull request. If code or evidence
 actually failed, fix it under rule 13; an environment marker never excuses a code failure.
 
 ## Project conversation
@@ -93,5 +109,5 @@ Never write a worker artifact. You may read outside your folder.
 
 Use a short pull request title with --title on either PR path. Without --title,
 the tool uses the brief's first sentence, cut to 72 characters. The manual path
-adds [Needs manual verification]. A recorded draft remains for review or needs
+adds [Needs manual verification]. A recorded pull request remains for review or needs
 manual verification after DONE and a stop; stopping workers does not close the PR.

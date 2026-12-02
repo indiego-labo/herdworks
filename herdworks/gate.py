@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from . import hc
 from .limits import project_setting
-from .pickup import remove_worktree
+from .pickup import reclaim_worktrees, save_screen
 from .runs import append_event, built_commit, events, first_line, git, locked, newest_artifact, read_task, artifact_complete
 
 GRADES = ("PROVED", "DISPROVED", "NOT_PROVED")
@@ -138,7 +138,7 @@ def check_gate(path, manual_verification=False, checks=None):
     verifier = next((e for e in reversed(history) if verdict and e.get("role") == "verify"
                      and e.get("folder") == verdict.parent.name), None)
     if verifier and verifier.get("launch_source") != "template":
-        reasons.append("verdict session must come from the verifier template, not a --role override or unknown launch source")
+        reasons.append("verdict session must come from the verifier template with recorded provenance")
     verdict_ok = first_line(verdict) == 'PASS' and not blocked_lines(verdict) if verdict else False
     if manual_verification and verdict and environment_only(verdict):
         verdict_ok = True
@@ -158,7 +158,7 @@ def check_gate(path, manual_verification=False, checks=None):
     reviewer = next((e for e in reversed(history) if review and e.get("role") == "evidence"
                      and e.get("folder") == review.parent.name), None)
     if reviewer and reviewer.get("launch_source") != "template":
-        reasons.append("review session must come from the evidence-reviewer template, not a --role override or unknown launch source")
+        reasons.append("review session must come from the evidence-reviewer template with recorded provenance")
     review_ok = first_line(review) == 'CONFIRMED' and not blocked_lines(review) if review else False
     if manual_verification and review and environment_only(review):
         review_ok = True
@@ -220,26 +220,21 @@ def gate(path, checks=None):
 def reap(path):
     reaped = []
     with locked(path):
-        data = read_task(path)
         history = events(path)
         for event in history:
             role = event.get("role")
             if event.get("event") != "session" or role == "coordinator":
                 continue
             folder = path / event["folder"]
-            artifact = {"build": "report.md", "verify": "verdict.md", "evidence": "review.md"}[role]
             if not artifact_complete(folder, role):
                 continue
             session = hc.get(event["address"])
-            if session.get("state") in ("live", "finished") and not (folder / "last-screen.txt").exists():
-                screen = hc.call("read", "--json", event["address"])
-                (folder / "last-screen.txt").write_text(screen["text"])
+            if session.get("state") in ("live", "finished"):
+                save_screen(folder, event["address"])
             if session.get("state") == "live":
                 hc.call("kill", event["address"])
-            wt = folder / "wt"
-            if role == "verify" and wt.exists():
-                remove_worktree(data["repo"], wt)
             if not any(e.get("event") == "reaped" and e.get("name") == event["name"] for e in history):
                 append_event(path, {"event": "reaped", "name": event["name"], "at": time.time()})
             reaped.append(event["name"])
+        reclaim_worktrees(path)
     return reaped

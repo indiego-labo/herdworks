@@ -37,13 +37,15 @@ class SkillsTests(RunCase):
         folder = self.user / '.agents/skills'
         skill = self.install('tmp-skill', folder)
         self.install('claude-only', self.user / '.claude/skills')
-        self.install('codex-only', self.user / '.codex/skills')
+        self.install('codex-only', self.home / 'codex-home/skills')
+        self.install('personal-codex', self.user / '.codex/skills')
         repo_skill = self.install('repo-skill', self.repo / '.agents/skills')
 
         found = {entry['name']: entry for entry in skills.inventory(self.project)}
         self.assertEqual(found['tmp-skill']['agents'], ('opencode', 'Codex'))
         self.assertEqual(found['claude-only']['agents'], ('opencode',))
         self.assertEqual(found['codex-only']['agents'], ('Codex',))
+        self.assertNotIn('personal-codex', found)
         self.assertEqual(found['repo-skill']['agents'], ('opencode', 'Codex'))
         self.assertEqual(found['tmp-skill']['folder'], skill)
 

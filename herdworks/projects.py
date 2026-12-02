@@ -8,7 +8,6 @@ import tempfile
 from pathlib import Path
 import re
 import time
-import sys
 from .home import hw_home
 from .runs import git, locked
 from .limits import hold_reason
@@ -222,20 +221,16 @@ def remote_base(repo, remote, base_branch):
     return git(repo, "rev-parse", local)
 
 
-def new_task(project, brief=None, message=None, roles=None, stuck_after=None, base=None, kind="build", extra=None):
+def new_task(project, brief=None, message=None, stuck_after=None, base=None, kind="build", extra=None):
     data = read_project(project)
     if kind not in ("build", "spike"):
         raise ValueError("task kind must be build or spike")
     if stuck_after is not None and (stuck_after <= 0 or not math.isfinite(stuck_after)):
         raise ValueError("stuck-after must be a positive number of minutes")
-    if roles and sys.platform != "darwin":
-        raise ValueError("--role overrides are unavailable on Linux; require macOS sandbox-exec")
-    if roles and set(roles) - {"build", "verify", "evidence"}:
-        raise ValueError("unknown worker role")
-    roles = {role: str(Path(program).resolve(strict=True)) for role, program in (roles or {}).items()}
     with locked(project.parents[1]), locked(project):
         memory_before = sync(project)
         paths = task_paths(project)
+        impact = None
         if message is not None:
             inbox = [json.loads(line) for line in (project / "inbox.jsonl").read_text().splitlines()]
             entry = next((m for m in inbox if m["number"] == message), None)
@@ -247,6 +242,7 @@ def new_task(project, brief=None, message=None, roles=None, stuck_after=None, ba
                     return item.parent, True
             text = entry["text"]
             base = base or entry.get("base")
+            impact = entry.get("impact")
         elif brief is not None:
             text = Path(brief).read_text()
         else:
@@ -263,11 +259,11 @@ def new_task(project, brief=None, message=None, roles=None, stuck_after=None, ba
                         base=base_commit, base_branch=base_branch,
                         branch=f"hw/{task_id}", created_at=time.time(), message=message,
                         memory_before=memory_before)
+        if impact is not None:
+            metadata["impact"] = impact
         reason = hold_reason(path, allocating=True)
         if reason:
             metadata["queued_reason"] = reason
-        if roles:
-            metadata["roles"] = roles
         if stuck_after is not None:
             metadata["stuck_after_minutes"] = stuck_after
         if kind != "build":

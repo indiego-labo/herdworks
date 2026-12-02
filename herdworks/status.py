@@ -1,9 +1,9 @@
 import json
 import time
-from . import hc, monitor
+from . import hc, impact, monitor
 from .home import hw_home
 from .projects import project_path, read_project, task_paths
-from .runs import events
+from .runs import derive_status, events, read_task
 from .talk import coordinator_name, status_word
 from .probe import newest_file
 
@@ -33,20 +33,22 @@ def tree(project=None, now=None):
             task = metadata.parent
             if any(e.get('event') == 'closed' for e in events(task)):
                 continue
-            current = monitor.record(task, now)
-            if current['driver'] == 'run':
+            task_data = read_task(task)
+            assessment = impact.label(task_data.get('impact'))
+            if task_data.get('driver') == 'run':
+                current = monitor.record(task, now)
                 # `hw run` keeps the task's state itself: blocked on a question, a budget or a stop, it waits
                 # on the owner, so it is shown with the reason and the command that continues it.
-                yield '|-- ' + monitor.headline(current)
+                yield '|-- ' + monitor.headline(current) + assessment
                 for name, text in (('result' if current['state'] == 'done' else 'reason', current['reason']),
                                    ('next', current['next_step'])):
                     if text:
                         yield f'|   |-- {name}: {text}'
-            elif current['status'] == 'stopped':
-                continue
             else:
-                yield (f"|-- {task.name} {current['status']} stage={current['stage']} "
-                       f"elapsed={monitor.clock(current['elapsed_seconds'])} {monitor.spent(current['tokens'])}")
+                state = derive_status(task)
+                if state == 'stopped':
+                    continue
+                yield f'|-- {task.name} {state}' + assessment
             for event in events(task):
                 if event.get('event') != 'session' or event.get('role') == 'coordinator':
                     continue

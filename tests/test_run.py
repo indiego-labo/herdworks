@@ -302,11 +302,10 @@ class OneCommandTests(RunScenario):
         self.grant_pull_requests()
         final = drive.drive(path, interval=0, sleep=lambda seconds: None)
         self.assertEqual((final["state"], final["status"], final["pr_url"]), ("done", "needs manual verification", PULL_REQUEST))
-        self.assertIn(f"needs manual verification; draft pull request: {PULL_REQUEST}", final["reason"])
+        self.assertIn(f"needs manual verification; pull request: {PULL_REQUEST}", final["reason"])
         (call,) = self.gh_calls()
         title = call["args"][call["args"].index("--title") + 1]
         self.assertTrue(title.startswith("[Needs manual verification] "), title)
-        self.assertEqual(call["args"][-2:], ["--label", "needs-manual-verification"])
         self.assertIn("the device greeting; missing simulator", call["body"])
         self.assertEqual(git(self.remote, "rev-parse", "refs/heads/hw/HE-2"), final["commit"])
 
@@ -621,7 +620,8 @@ class MidRunAnswerTests(RunScenario):
         for brief in ("build-2/brief.md", "verify-2/brief.md"):
             self.assertIn("I checked the device by hand: fine.", (path / brief).read_text())
         (call,) = self.gh_calls()
-        self.assertEqual(call["args"][-2:], ["--label", "needs-manual-verification"])
+        title = call["args"][call["args"].index("--title") + 1]
+        self.assertTrue(title.startswith("[Needs manual verification] "), title)
 
     def test_a_no_change_answer_after_a_replaced_fix_builder_is_verified_again_not_called_refused(self):
         # The fix builder commits and dies; its replacement reports that commit, which then passes.
@@ -795,13 +795,14 @@ class DraftPullRequestTests(RunScenario):
         head = git(self.repo, "rev-parse", "refs/heads/hw/HE-2")
         self.assertEqual((final["state"], final["stage"], final["status"]), ("done", "done", "for review"))
         self.assertEqual((final["pr_url"], final["commit"]), (PULL_REQUEST, head))
-        self.assertEqual(final["reason"], f"verified; draft pull request: {PULL_REQUEST}")
+        self.assertEqual(final["reason"], f"verified; pull request: {PULL_REQUEST}")
         # The remote gained exactly the task branch, at the verified commit.
         self.assertEqual(git(self.remote, "for-each-ref", "--format=%(refname) %(objectname)").splitlines(),
                          [f"refs/heads/hw/HE-2 {head}", f"refs/heads/main {git(self.repo, 'rev-parse', 'main')}"])
         (call,) = self.gh_calls()
         args = call["args"]
-        self.assertEqual(args[:3], ["pr", "create", "--draft"])
+        self.assertEqual(args[:2], ["pr", "create"])
+        self.assertNotIn("--draft", args)
         self.assertEqual([args[args.index(flag) + 1] for flag in ("--repo", "--base", "--head")],
                          [str(self.remote), "main", "hw/HE-2"])
         self.assertEqual([line for line in call["body"].splitlines() if line.startswith("## ")],
@@ -816,17 +817,17 @@ class DraftPullRequestTests(RunScenario):
         self.assertIn(PULL_REQUEST, out)
         self.assertEqual(len(self.gh_calls()), 1)
 
-    def test_pull_request_failure_is_blocked_with_the_reason_and_the_command_to_retry(self):
+    def test_unconfirmed_pull_request_is_blocked_with_the_reason_and_inspection_step(self):
         failing = self.root / "failing-gh.sh"
         failing.write_text("#!/bin/sh\necho 'HTTP 401: Bad credentials; token=abc123' >&2\nexit 1\n")
         failing.chmod(0o755)
         self.grant_pull_requests(gh=failing)
         path, final = self.run_task()
         self.assertEqual((final["state"], final["stage"], final["pr_url"]), ("blocked", "pr", None))
-        self.assertIn("draft pull request was not opened: draft creation failed", final["reason"])
+        self.assertIn("pull request publication needs review", final["reason"])
         self.assertIn("HTTP 401: Bad credentials", final["reason"])
         self.assertNotIn("abc123", json.dumps(final) + (path / "events.jsonl").read_text() + (path / "status.json").read_text())
-        self.assertIn("hw pr unit HE-2", final["next_step"])
+        self.assertIn("inspect the GitHub pull requests for hw/HE-2", final["next_step"])
         self.assertEqual(final["status"], "verified")
 
 
@@ -1085,18 +1086,18 @@ class StatusRecordTests(RunScenario):
         self.assertRegex("\n".join(monitor.render(current)), r"build +opencode \S+ tokens=126 cached=4,002 finished")
         self.assertIsNone(tokens.read("some-other-agent", path))
 
-    def test_codex_reader_sums_threads_by_folder(self):
-        home = self.root / "codex"
+    def test_codex_reader_sums_threads_in_the_configured_home(self):
+        home = self.root / "Codex threads #1"
         home.mkdir()
+        (self.home / "config.json").write_text(json.dumps(dict(codex_home=str(home))))
         connection = sqlite3.connect(home / "state_5.sqlite")
         connection.execute("create table threads (cwd text, created_at integer, tokens_used integer)")
         connection.executemany("insert into threads values (?, ?, ?)",
                                [("/w/a", 5000, 10), ("/w/a", 5100, 5), ("/w/a", 100, 99), ("/w/b", 5000, 7)])
         connection.commit()
         connection.close()
-        with patch("herdworks.tokens.codex_db", return_value=home / "state_5.sqlite"):
-            used = tokens.read("codex", "/w/a", since=5000)
-            self.assertIsNone(tokens.read("codex", "/w/none", since=5000))
+        used = tokens.read("codex", "/w/a", since=5000)
+        self.assertIsNone(tokens.read("codex", "/w/none", since=5000))
         # Codex keeps one figure, tokens_used, with cached input inside it: it is passed on and labelled as that.
         self.assertEqual(used, dict(total=15, includes_cached=True))
         summary = monitor.token_summary([dict(role="build", tokens=used)])
@@ -1133,7 +1134,8 @@ class StatusRecordTests(RunScenario):
         self.assertEqual(current["last_action"], "started build hw-unit-he-1-build-1")
         self.assertEqual(current["tokens"]["total"], "unknown")
         code, out, _ = self.hw("status", "unit")
-        self.assertRegex(out, r"HE-1 in progress stage=build elapsed=\d+m\d\ds tokens=unknown")
+        self.assertIn("HE-1 in progress\n", out)
+        self.assertIn("build agent=codex working", out)
         code, out, _ = self.hw("status", "--json")
         self.assertEqual([item["task"] for item in json.loads(out)], ["HE-1"])
 

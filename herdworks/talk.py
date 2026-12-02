@@ -1,7 +1,9 @@
 import json
 import shlex
+import sys
 import time
 from . import hc
+from .impact import proposal
 from .limits import role_settings
 from .monitor import saved
 from .pr import recorded_pr
@@ -41,7 +43,10 @@ def _up(project, root):
         hc.call("rm", observed["address"])
     for item in task_paths(project):
         with locked(item.parent):
-            reconcile(item.parent)
+            try:
+                reconcile(item.parent)
+            except (OSError, RuntimeError, ValueError) as error:
+                print(f"hw: {item.parent.name} launch recovery needs attention: {error}", file=sys.stderr)
     data = read_project(project)
     settings = role_settings(project, "coordinator")
     home = project.parents[1]
@@ -122,8 +127,10 @@ def answer(project, path, text):
     return number
 
 
-def say(project, text=None, number=None, root=ROOT, delivery_key=None, base=None, about=None):
+def say(project, text=None, number=None, root=ROOT, delivery_key=None, base=None, about=None,
+        *, impact=None, impact_reason=None, reproduction=None, confidence=None):
     data = read_project(project)
+    proposed = proposal(impact, impact_reason, reproduction=reproduction, confidence=confidence)
     if text is not None and not text.strip():
         raise ValueError("message must not be empty")
     if base is not None:
@@ -151,6 +158,8 @@ def say(project, text=None, number=None, root=ROOT, delivery_key=None, base=None
                 raise ValueError("repeat must use the original text")
             if base is not None and base != entry.get("base"):
                 raise ValueError("repeat must use the original base branch")
+            if proposed is not None and proposed != entry.get("impact"):
+                raise ValueError("repeat must use the original impact proposal")
         else:
             if text is None:
                 raise ValueError("message text is required")
@@ -162,6 +171,8 @@ def say(project, text=None, number=None, root=ROOT, delivery_key=None, base=None
                 entry["base"] = base
             if delivery_key is not None:
                 entry["delivery_key"] = delivery_key
+            if proposed is not None:
+                entry["impact"] = proposed
             with (project / "inbox.jsonl").open("a") as stream:
                 stream.write(json.dumps(entry) + "\n")
         if current.get("state") != "live" or (project / ".coordinator-pending.json").exists():

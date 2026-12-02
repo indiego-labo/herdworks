@@ -1,8 +1,8 @@
 # Herdworks
 
 Give a coding task to a Project the way you would message a teammate. Herdworks plans it,
-has one agent build it, has a different agent check it really works, and hands you a draft
-pull request with the proof attached. You review and merge.
+has one agent build it, has a different agent check it really works, and hands you a
+ready-for-review pull request with the proof attached. You review and merge.
 
 It runs on your own computer or server, with open-source agents, and needs no cloud account
 beyond GitHub.
@@ -26,9 +26,14 @@ hw setup
 type into the browser), which model to use (a free one is offered for a first try), and which
 GitHub repository to start with. Run it again any time; it skips what is already done.
 
+Run `hw update` to update Herdworks. Rerunning the install command above does the same
+thing and also works with older versions. Both use the installation's repository and
+ref by default and keep your config and Projects. Use `hw update REF` to switch to
+a different branch, tag or commit.
+
 ## Use it
 
-One command in, a draft pull request out:
+One command in, a pull request out:
 
 ```sh
 hw run -p myapp "The sign-up button does nothing on mobile. Done when tapping it opens the form."
@@ -37,7 +42,7 @@ hw run -p myapp "The sign-up button does nothing on mobile. Done when tapping it
 `hw run` creates the task (an id like `MY-1`), builds it, runs your checks, has a different agent
 verify it, and ends in one of three states, each with the reason and the next step:
 
-- **done**: a draft pull request, or a verified local branch `hw/MY-1` when the Project has not
+- **done**: a pull request, or a verified local branch `hw/MY-1` when the Project has not
   granted pull requests.
 - **blocked**: it needs you (a question, a budget, a repeated failure). The output names the
   exact command to continue.
@@ -69,6 +74,11 @@ When a budget is hit, `hw run` stops the task's agents and marks it blocked with
 A Project can also name a `webhook` URL that receives a JSON POST when a task is done, blocked,
 failed or over budget. See [docs/reference.md](docs/reference.md#one-command-runs).
 
+Your Bot can propose a green, yellow or red impact with a short reason when it sends a task.
+It can report reproduction and confidence separately. `hw tasks` shows the assessment,
+and you can correct it with `hw task correct-impact`.
+See `hw help agent` for the criteria and commands.
+
 Any repository your GitHub sign-in can push to can become a Project; Herdworks clones it
 for you under `~/.herdworks/repos`, so there is nothing to clone by hand:
 
@@ -78,7 +88,7 @@ hw run -p myapp --base release/2 "Backport the sign-up fix. Done when the tests 
 ```
 
 Tasks start from the newest version of their base branch on GitHub, and a `--base` task's
-draft pull request opens against that branch.
+pull request opens against that branch.
 
 ### Or talk to a coordinator
 
@@ -101,7 +111,7 @@ you ──hw run──► builder             writes the change in its own git w
                 ──► verifier        a different agent; runs it, saves proof
                 ──► evidence reviewer   checks the proof is real
                 ──► gate            a script: verified, or not
-                └──► draft pull request on GitHub ──► you merge
+                └──► pull request on GitHub ──► you merge
 ```
 
 - **Project.** One per repository, with its own task list and memory.
@@ -112,15 +122,19 @@ you ──hw run──► builder             writes the change in its own git w
   is never the one that wrote it. Each role can use its own agent and model (`hw help models`).
 - **Gate.** A plain script that decides whether a task counts as verified. No agent can
   mark its own work as done.
-- **Draft pull request.** Every task ends as a draft for you to review. Agents never merge.
+- **Pull request.** With Project grants, Herdworks opens a ready-for-review PR with inline visual evidence when available. Long command logs stay in Project evidence, with excerpts in the PR. You decide when to merge.
   When a check needs something the machine does not have (a phone simulator, a paid
-  account), the pull request says so, marked for manual verification.
+  account), the title says `[Needs manual verification]` and the body lists the blocked checks.
 - **Coordinator.** With `hw say`, an agent that never writes code sits in front of the same
   workers and gate, for conversations and several tasks at once.
 
 Agents run in [herdr core](https://github.com/herdrdev/herdr-core) terminals, so they keep
 working when you close the window. Watch one live with `hc attach NAME` (`hw status`
 prints the names).
+
+Worker cleanup can reclaim eligible worktrees after workers exit. Use `hw tidy PROJECT`
+to recover missed cleanup. Task branches, evidence and checkouts with local changes
+stay in place. See [Disk space](docs/server.md#disk-space).
 
 `hw help` is the short guide; `hw help TOPIC` covers models, house rules, servers and more.
 

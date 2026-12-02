@@ -8,13 +8,14 @@ from . import hc
 from .gate import claim_problems, environment_only
 from .limits import role_settings, hold_reason
 from .memory import brief as memory_brief
-from .pickup import remove_worktree
+from .pickup import pristine, registered_worktrees, remove_worktree
 from .probe import progress_time
 from . import rules
 from .runs import ROOT, answered_since, answers, append_event, built_commit, events, first_line, git, locked, newest_artifact, read_task, coordinator_task, task_key, is_stopped, coordinator, ARTIFACT, artifact_complete, escalation, write_journal
 
 
 def record_launch(path, result, *, name, role, folder, stuck_after, program=None, **metadata):
+    # Older setup journals can still describe an already launched custom program.
     append_event(path, {"event": "session", "name": name, "role": role,
                        "address": result["address"], "parent": result.get("parent"),
                        "folder": folder, "started_at": time.time(),
@@ -186,6 +187,15 @@ def reconcile(path):
             marker.unlink()
             recovered.append(setup["name"])
         else:
+            if setup.get("launching") and setup["role"] != "evidence":
+                # The launch reply can be lost after the worker ran. Only roll
+                # back a checkout that still matches the launch snapshot.
+                wt = path / setup["folder"] / setup["cwd_name"]
+                entry = registered_worktrees(read_task(path)["repo"]).get(str(wt))
+                if (wt.is_symlink() or (wt.exists() and (
+                        wt.resolve() != wt or not entry or 'locked' in entry
+                        or entry.get("HEAD") != setup["metadata"]["commit"] or not pristine(wt)))):
+                    raise ValueError(f"uncertain launch left work at {wt}; inspect before retrying")
             rollback_setup(path, marker, setup)
     return recovered
 
@@ -238,6 +248,8 @@ def spawn(path, role="build", root=ROOT, replaces=None):
             raise ValueError("task is closed")
         if is_stopped(path):
             raise ValueError("task is stopped")
+        if data.get("roles"):
+            raise ValueError("task uses a removed custom worker program; create a new task with standard workers")
         if escalation(path):
             raise ValueError("task is escalated: the gate refused it repeatedly for the same reason; "
                              "ask the user and start nothing until they answer")
@@ -400,10 +412,9 @@ def spawn(path, role="build", root=ROOT, replaces=None):
         if cwd.exists() or cwd.is_symlink() or (folder / "brief.md").exists():
             raise ValueError(f"worker working folder already exists: {folder}")
         marker = path / f".setup-{folder.name}.json"
-        program = data.get("roles", {}).get(worker_role)
         metadata = dict(name=name, role=worker_role, folder=folder.name,
                         stuck_after=data.get("stuck_after_minutes", DEFAULT_STUCK[worker_role]),
-                        program=program, commit=commit, **settings,
+                        commit=commit, **settings,
                         round=round_number, step=step, replaces=replaces,
                         verifier=verifier["name"] if worker_role == "evidence" else None,
                         **({"answers": quoted} if worker_role == "build" else {}))
@@ -446,8 +457,8 @@ def spawn(path, role="build", root=ROOT, replaces=None):
             if settings["agent"] == "opencode":
                 template += "-opencode"
             result = hc.launch(name=name, cwd=cwd, template=template,
-                               task=str(folder / "brief.md") if program else f"Read {folder / 'brief.md'} in full and do what it says.",
-                               identity=task_key(path), role=worker_role, parent=parent_session.get("address"), program=program)
+                               task=f"Read {folder / 'brief.md'} in full and do what it says.",
+                               identity=task_key(path), role=worker_role, parent=parent_session.get("address"))
         except (FileNotFoundError, PermissionError):
             rollback_setup(path, marker, setup)
             raise

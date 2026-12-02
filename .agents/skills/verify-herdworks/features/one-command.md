@@ -70,7 +70,7 @@ Gotchas:
   repository's folder, the Herdworks home or the user's home folder.
 - Free text that mentions a task id now goes to the coordinator, which would start a real
   coordinator session; the journey does not send one. `tests.test_run` covers that routing.
-- Not covered live: opening a draft pull request from `hw run` (no remote here; `tests.test_run`
+- Not covered live: opening a pull request from `hw run` (no remote here; `tests.test_run`
   runs the real `open_pr` against a bare local remote and the stand-in `gh`, and `draft-pr` covers
   `hw pr` live), a builder's BLOCKED question answered through `hw say --task`, an answer landing
   just as a run ends, an answer that needs no code change, fix rounds, escalation, a stalled worker
