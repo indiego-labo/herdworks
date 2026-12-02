@@ -52,6 +52,7 @@
     `hw task correct-impact PROJECT TASK_ID LEVEL --reason "one line"` to run from the owner's shell.
     Respect any recorded owner correction. The existing worker, gate, deployment and merge rules
     apply at every level.
+33. A task whose task.json has `"driver": "run"` is driven by `hw run`, not by you. Start nothing for it; answer questions about it from `hw status TASK_ID`.
 
 For rule 28, read every BLOCKED-BY-ENVIRONMENT line and PASSED-OTHER-CHECKS in the latest
 verdict/review. Complete every check the environment permits. If the verifier's remaining

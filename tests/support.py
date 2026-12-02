@@ -29,6 +29,10 @@ class RunCase(unittest.TestCase):
         self.environment = patch.dict(os.environ, HW_HOME=str(self.home))
         self.environment.start()
         self.addCleanup(self.environment.stop)
+        # Codex uses the scratch home above. Keep OpenCode's machine database out of tests too.
+        source = patch("herdworks.tokens.opencode_db", return_value=self.root / "no-opencode-db")
+        source.start()
+        self.addCleanup(source.stop)
         self.project = add_project("unit", self.repo, prefix="HE")
         self.path, _ = new_task(self.project, self.brief)
         self.notes = self.project / "coordinator/tasks/HE-1"

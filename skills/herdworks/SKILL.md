@@ -110,3 +110,7 @@ open (`hw tasks PROJECT` shows them). Exit code 2 means the timeout passed with 
 - `hw skills [--project PROJECT]` shows which skills workers can load and flags a house rule that
   names one which is not installed. The user installs skills into `~/.agents/skills`; Herdworks
   does not install them.
+
+For a user who explicitly requests a one-command run, use `hw run -p PROJECT --detach "REQUEST"`
+and follow the returned task ID with `hw watch TASK_ID`. Send a task-specific follow-up with
+`hw say PROJECT --task TASK_ID "ANSWER"`. See `hw run --help` for the run options.
