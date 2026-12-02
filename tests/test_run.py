@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import time
 from unittest.mock import patch
-from herdworks import drive, monitor, tokens
+from herdworks import drive, hc, monitor, tokens
 from herdworks.cli import follow, main
 from herdworks.pickup import close, stop
 from herdworks.projects import grant_project, read_project
@@ -387,6 +387,24 @@ class OneCommandTests(RunScenario):
         self.assertEqual(len(self.launched), 3)
         self.assertIn("two replacements exhausted", final["reason"])
         self.assertIn("hw run -p unit --resume HE-2", final["next_step"])
+
+    def test_resume_replaces_worker_whose_terminal_disappeared_before_capture(self):
+        self.script["build"] = ["hang", "ok"]
+        path = drive.create(self.project, "Request")
+        drive.advance(path)
+        self.live.clear()
+
+        def call(*args):
+            if args == ("read", "--json", "hw-unit-he-2-build-1"):
+                raise hc.HCError(3, "no terminal")
+            return self.call(*args)
+
+        with patch("herdworks.hc.call", side_effect=call):
+            final = drive.drive(path, interval=0, sleep=lambda seconds: None)
+
+        self.assertEqual(final["state"], "done")
+        self.assertIn("terminal is no longer available", (path / "build-1/stalled-1.txt").read_text())
+        self.assertEqual([launch["role"] for launch in self.launched], ["build", "build", "verify", "evidence"])
 
     def test_driver_error_is_failed_with_the_error_and_the_resume_command(self):
         with patch("herdworks.drive.advance", side_effect=RuntimeError("launch outcome uncertain")):

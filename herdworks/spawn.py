@@ -215,8 +215,15 @@ def replace_session(path, event):
     folder = path / event["folder"]
     screen = folder / f"stalled-{len(replacements) + 1}.txt"
     last_progress = progress_time(path, event)
-    text = hc.call("read", "--json", event["address"])["text"]
     session = hc.get(event["address"])
+    text = "The session's terminal is no longer available.\n"
+    if session.get("state") != "missing":
+        try:
+            text = hc.call("read", "--json", event["address"])["text"]
+        except hc.HCError as error:
+            if error.code != 3:
+                raise
+            session = {"state": "missing", "status": "missing"}
     captured = time.time()
     status = session.get("status")
     if isinstance(status, dict):
